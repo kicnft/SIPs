@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <!-- Update the SHA-256 CSP hash when editing an inline block. Hash the
      UTF-8 text between the tags after normalizing line endings to LF. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FrBJTmhIhO9JGWntbdbaIb2yQg1HK0pHbofS90gpB3Q='; style-src 'sha256-NxsK19ME5g52IFoG1Xhl3KT6+tJHjMn+N1C7IcffxvI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fShgdm3ZoYnWHFDjnC1usHt+YwtsDz95ybFkmwTw9rE='; style-src 'sha256-h2Ip4xDd+hDKmNgSeGljo/KyDZ3KVd974iqcPXqzMMs='; base-uri 'none'; form-action 'none'">
 <title>BIP39 ニーモニック生成</title>
 <style>
 :root {
@@ -207,6 +207,25 @@ input { margin-top: 6px; }
 .instant-account dt { color: var(--muted); font-weight: 700; }
 .instant-account dd { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
 .instant-account dd code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .88rem; }
+.pq-option { margin: 0 0 20px; padding: 14px clamp(16px, 4vw, 30px); border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.pq-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px; }
+.pq-toggle { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; font-size: .9rem; }
+.pq-toggle input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.pq-level-control { min-width: 180px; }
+#pq-details { margin-top: 10px; }
+#pq-details[hidden], .pq-account[hidden] { display: none; }
+.pq-table-wrap { overflow-x: auto; margin-top: 8px; }
+.pq-table-wrap + .help { margin-top: 8px; }
+.pq-table { width: 100%; border-collapse: collapse; font-size: .82rem; white-space: nowrap; }
+.pq-table th, .pq-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+.pq-table th:first-child, .pq-table td:first-child { text-align: left; }
+.pq-table thead th { color: var(--muted); font-weight: 700; }
+.pq-table tr[data-selected="true"] td { background: #e2f1e8; color: var(--accent); font-weight: 700; }
+.pq-account { border-top-style: dashed; }
+.pq-hex { display: block; max-height: 7.6em; overflow: auto; overflow-wrap: anywhere; font-size: .76rem !important; line-height: 1.5; }
+.metadata .pq-hex { margin-bottom: 4px; }
+#derived-pq:not([hidden]) { display: contents; }
+.pq-sub { color: var(--muted); font-weight: 400; font-size: .78rem; }
 
 .restore-editor {
   margin: 6px 0 8px;
@@ -291,6 +310,34 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
   </header>
   <p id="network" class="network" role="status" hidden></p>
 
+  <section class="pq-option" aria-labelledby="pq-title">
+    <div class="pq-head">
+      <label class="pq-toggle"><input id="pq-enabled" type="checkbox" autocomplete="off"><span id="pq-title">オプション：ML-DSA（耐量子署名・FIPS 204）の鍵も表示</span></label>
+      <div class="control pq-level-control">
+        <label for="pq-level">安全性水準</label>
+        <select id="pq-level" autocomplete="off" disabled>
+          <option value="44">ML-DSA-44</option>
+          <option value="65" selected>ML-DSA-65</option>
+          <option value="87">ML-DSA-87</option>
+        </select>
+      </div>
+    </div>
+    <div id="pq-details" hidden>
+      <p class="help">Ed25519（Symbol）の鍵はそのまま残し、ML-DSAの鍵を1と2に追加で表示します。アカウントインデックスはSymbolの鍵と共通です。保管するのは32バイトの秘密鍵シード ξ だけで足ります。公開鍵と展開後の秘密鍵は ξ から復元できます。</p>
+      <div class="pq-table-wrap">
+        <table class="pq-table">
+          <thead><tr><th scope="col">方式</th><th scope="col">古典計算機に対する安全性の目安</th><th scope="col">公開鍵</th><th scope="col">秘密鍵シード ξ</th><th scope="col">展開後の秘密鍵</th><th scope="col">署名サイズ</th></tr></thead>
+          <tbody>
+            <tr data-level="44"><td>ML-DSA-44</td><td>128ビット</td><td>1,312 B</td><td>32 B</td><td>2,560 B</td><td>2,420 B</td></tr>
+            <tr data-level="65"><td>ML-DSA-65</td><td>192ビット</td><td>1,952 B</td><td>32 B</td><td>4,032 B</td><td>3,309 B</td></tr>
+            <tr data-level="87"><td>ML-DSA-87</td><td>256ビット</td><td>2,592 B</td><td>32 B</td><td>4,896 B</td><td>4,627 B</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="help">ξ の導出：BIP39シードから、ルートキー「ML-DSA-44 seed」「ML-DSA-65 seed」「ML-DSA-87 seed」（方式ごとに別）のHMAC-SHA512で、Symbolと同じ m/44'/4343'/i'/0'/0' を強化導出した32バイトです。このページ独自の方式なので、ほかのウォレットやツールとは互換性がありません。</p>
+    </div>
+  </section>
+
   <div class="workspace">
     <section class="settings" aria-label="1. 復元フレーズを生成">
       <div class="control">
@@ -342,6 +389,14 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
           <dt>秘密鍵 <span class="secret-note">他人に見せたり送ったりしないでください</span></dt>
           <dd><code id="instant-private-key" class="mono"></code><button id="toggle-instant-private-key" type="button" class="small" disabled>表示</button><button id="copy-instant-private-key" type="button" class="small" disabled>コピー</button></dd>
         </dl>
+        <dl class="instant-account pq-account" id="instant-pq" hidden>
+          <dt><span id="instant-pq-name"></span> 公開鍵 <span id="instant-pq-public-size" class="pq-sub"></span></dt>
+          <dd><code id="instant-pq-public-key" class="mono pq-hex"></code><button id="copy-instant-pq-public-key" type="button" class="small" disabled>コピー</button></dd>
+          <dt>秘密鍵シード ξ <span class="pq-sub">32バイト・保管用</span> <span class="secret-note">他人に見せたり送ったりしないでください</span></dt>
+          <dd><code id="instant-pq-seed" class="mono"></code><button id="toggle-instant-pq-seed" type="button" class="small" disabled>表示</button><button id="copy-instant-pq-seed" type="button" class="small" disabled>コピー</button></dd>
+          <dt>展開後の秘密鍵 <span id="instant-pq-secret-size" class="pq-sub"></span></dt>
+          <dd><code id="instant-pq-secret-key" class="mono pq-hex"></code><button id="toggle-instant-pq-secret-key" type="button" class="small" disabled>表示</button><button id="copy-instant-pq-secret-key" type="button" class="small" disabled>コピー</button></dd>
+        </dl>
       </div>
       <noscript><p>生成するには JavaScript を有効にしてください。</p></noscript>
     </section>
@@ -376,6 +431,14 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
       <dd><span id="public-key" class="mono">—</span><button type="button" id="copy-public-key" class="small" disabled>コピー</button></dd>
       <dt>秘密鍵 <span class="secret-note">他人に見せたり送ったりしないでください</span></dt>
       <dd><span id="private-key" class="mono">—</span><button type="button" id="toggle-private-key" class="small" disabled>表示</button><button type="button" id="copy-private-key" class="small" disabled>コピー</button></dd>
+      <div id="derived-pq" hidden>
+        <dt><span id="pq-name"></span> 公開鍵 <span id="pq-public-size" class="pq-sub"></span> <span id="pq-path" class="pq-sub"></span></dt>
+        <dd><span id="pq-public-key" class="mono pq-hex">—</span><button type="button" id="copy-pq-public-key" class="small" disabled>コピー</button></dd>
+        <dt>秘密鍵シード ξ <span class="pq-sub">32バイト・保管用</span> <span class="secret-note">他人に見せたり送ったりしないでください</span></dt>
+        <dd><span id="pq-seed" class="mono">—</span><button type="button" id="toggle-pq-seed" class="small" disabled>表示</button><button type="button" id="copy-pq-seed" class="small" disabled>コピー</button></dd>
+        <dt>展開後の秘密鍵 <span id="pq-secret-size" class="pq-sub"></span></dt>
+        <dd><span id="pq-secret-key" class="mono">—</span><button type="button" id="toggle-pq-secret-key" class="small" disabled>表示</button><button type="button" id="copy-pq-secret-key" class="small" disabled>コピー</button></dd>
+      </div>
       <dt>照合用アドレス（1で生成・アカウント0）</dt>
       <dd><span id="expected" class="mono">未生成</span><button type="button" id="forget" class="small" disabled>消去</button></dd>
     </dl>
@@ -425,7 +488,7 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
     <div id="file-result" hidden><a id="cipher-file-download" download></a></div>
     <p id="cipher-status" class="status" role="status"></p>
   </section>
-  <p class="note">導出先はメインネットです。BIP39パスフレーズは空で計算します。生成したアドレスはこのページを開いている間だけ保持します。<br>復元フレーズとシードはどちらも秘密情報です。第三者と共有しないでください。コピーした内容は端末のクリップボード履歴や同期先に残る場合があります。</p>
+  <p class="note">導出先はメインネットです。BIP39パスフレーズは空で計算します。ML-DSAの鍵（オプション）はこのページ独自の導出方式で、ほかのウォレットやツールとは互換性がありません。生成したアドレスはこのページを開いている間だけ保持します。<br>復元フレーズとシードはどちらも秘密情報です。第三者と共有しないでください。コピーした内容は端末のクリップボード履歴や同期先に残る場合があります。</p>
 </main>
 
 <script>
@@ -2895,6 +2958,1462 @@ return { encode };
 })();
 
 // BIP39 English word list. Source: https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt
+// @noble/post-quantum 0.7.1 ML-DSA (FIPS 204), with the @noble/hashes 2.4.0 parts it uses (MIT).
+// Bundled with esbuild 0.28.2 as an IIFE; only ml_dsa44 / ml_dsa65 / ml_dsa87 are exported. License below.
+var mlDsaLib = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+
+  // entry.js
+  var entry_exports = {};
+  __export(entry_exports, {
+    ml_dsa44: () => ml_dsa44,
+    ml_dsa65: () => ml_dsa65,
+    ml_dsa87: () => ml_dsa87
+  });
+
+  // node_modules/@noble/hashes/utils.js
+  function isBytes(a) {
+    return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
+  }
+  var atitle = (title) => title ? `"${title}" ` : "";
+  function anumber(n, title = "") {
+    if (typeof n !== "number")
+      throw new TypeError(atitle(title) + "expected number, got " + typeof n);
+    if (!Number.isSafeInteger(n) || n < 0)
+      throw new RangeError(atitle(title) + "expected integer >= 0, got " + n);
+    return n;
+  }
+  function abool(value, title = "") {
+    if (typeof value !== "boolean")
+      throw new TypeError(atitle(title) + "expected boolean, got type=" + typeof value);
+    return value;
+  }
+  function abytes(value, length, title = "") {
+    if (isBytes(value) && (length === void 0 || value.length === length))
+      return value;
+    if (length !== void 0)
+      anumber(length, "length");
+    const bytes = isBytes(value);
+    const ofLen = length !== void 0 ? ` of length ${length}` : "";
+    const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+    const message = atitle(title) + "expected Uint8Array" + ofLen + ", got " + got;
+    if (!bytes)
+      throw new TypeError(message);
+    throw new RangeError(message);
+  }
+  function ahash(h) {
+    if (typeof h !== "function" || typeof h.create !== "function")
+      throw new TypeError("expected hash wrapped by utils.createHasher");
+    anumber(h.outputLen);
+    anumber(h.blockLen);
+    if (h.outputLen < 1 || h.blockLen < 1)
+      throw new Error("hash blockLen / outputLen must be >= 1");
+  }
+  var aobject = (value, label) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      throw new TypeError((label === "object" ? "" : `"${label}" `) + "expected object, got type=" + typeof value);
+  };
+  var aopts = (value, label) => {
+    aobject(value, label);
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null)
+      throw new TypeError(`"${label}" expected plain object`);
+    if (Object.hasOwn(value, "__proto__"))
+      throw new TypeError(`"${label}.__proto__" is not allowed`);
+  };
+  function aexists(instance, checkFinished = true) {
+    if (instance.destroyed)
+      throw new Error("hash was destroyed");
+    if (checkFinished && instance.finished)
+      throw new Error("digest() was already called");
+  }
+  function aoutput(out, instance) {
+    abytes(out, void 0, "output");
+    const min = instance.outputLen;
+    if (!(out.length >= min)) {
+      throw new RangeError('"output" expected length >= ' + min);
+    }
+  }
+  function u32(arr) {
+    return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+  }
+  function clean(...arrays) {
+    for (let i = 0; i < arrays.length; i++) {
+      arrays[i].fill(0);
+    }
+  }
+  var isLE = /* @__PURE__ */ (() => new Uint8Array(new Uint32Array([287454020]).buffer)[0] === 68)();
+  function byteSwap(word) {
+    return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
+  }
+  function byteSwap32(arr) {
+    for (let i = 0; i < arr.length; i++) {
+      arr[i] = byteSwap(arr[i]);
+    }
+    return arr;
+  }
+  var swap32IfBE = isLE ? (u) => u : byteSwap32;
+  var hasHexBuiltin = /* @__PURE__ */ (() => (
+    // @ts-ignore
+    typeof Uint8Array.from([]).toHex === "function" && typeof Uint8Array.fromHex === "function"
+  ))();
+  var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+  function bytesToHex(bytes) {
+    abytes(bytes);
+    if (hasHexBuiltin)
+      return bytes.toHex();
+    let hex = "";
+    for (let i = 0; i < bytes.length; i++) {
+      hex += hexes[bytes[i]];
+    }
+    return hex;
+  }
+  function concatBytes(...arrays) {
+    let sum = 0;
+    for (let i = 0; i < arrays.length; i++) {
+      const a = arrays[i];
+      abytes(a);
+      sum += a.length;
+    }
+    const res = new Uint8Array(sum);
+    for (let i = 0, pad = 0; i < arrays.length; i++) {
+      const a = arrays[i];
+      res.set(a, pad);
+      pad += a.length;
+    }
+    return res;
+  }
+  function checkOpts(defaults, opts, title = "opts") {
+    aopts(defaults, "defaults");
+    if (opts !== void 0)
+      aopts(opts, title);
+    const merged = Object.assign(/* @__PURE__ */ Object.create(null), defaults, opts);
+    return merged;
+  }
+  function createHasher(hashCons, info = {}) {
+    if (typeof hashCons !== "function")
+      throw new TypeError('"hashCons" expected function, got type=' + typeof hashCons);
+    info = checkOpts({}, info, "info");
+    const hashC = (msg, opts) => hashCons(opts).update(msg).digest();
+    const tmp = hashCons(void 0);
+    hashC.outputLen = tmp.outputLen;
+    hashC.blockLen = tmp.blockLen;
+    hashC.canXOF = tmp.canXOF;
+    hashC.create = (opts) => hashCons(opts);
+    Object.assign(hashC, info);
+    return Object.freeze(hashC);
+  }
+  function randomBytes(bytesLength = 32) {
+    anumber(bytesLength, "bytesLength");
+    const cr = typeof globalThis === "object" ? globalThis.crypto : null;
+    if (typeof cr?.getRandomValues !== "function")
+      throw new Error("crypto.getRandomValues must be defined");
+    if (bytesLength > 65536)
+      throw new RangeError(`"bytesLength" expected <= 65536, got ${bytesLength}`);
+    return cr.getRandomValues(new Uint8Array(bytesLength));
+  }
+  var oidNist = (suffix) => ({
+    // Current NIST hashAlgs suffixes used here fit in one DER subidentifier octet.
+    // Larger suffix values would need base-128 OID encoding and a different length byte.
+    oid: Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2, suffix])
+  });
+
+  // node_modules/@noble/curves/utils.js
+  function aobject2(value, title = "object") {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      throw new TypeError(title === "object" ? "expected valid options object" : `"${title}" expected object, got type=${typeof value}`);
+    return value;
+  }
+  var atitle2 = (title) => title ? `"${title}" ` : "";
+  function abool2(value, title = "") {
+    if (typeof value !== "boolean")
+      throw new TypeError(atitle2(title) + "expected boolean, got type=" + typeof value);
+    return value;
+  }
+  function validateObject(object, fields = {}, optFields = {}, title = "object") {
+    aobject2(object, title);
+    aobject2(fields, "fields");
+    aobject2(optFields, "optFields");
+    function checkField(fieldName, expectedType, isOpt) {
+      const label = title === "object" ? `param "${String(fieldName)}"` : `"${title}.${String(fieldName)}"`;
+      const val = object[fieldName];
+      if (!Object.hasOwn(object, fieldName) && (isOpt ? val !== void 0 : expectedType !== "function")) {
+        throw new TypeError(`${label} is invalid: expected own property`);
+      }
+      if (isOpt && val === void 0)
+        return;
+      const current = typeof val;
+      if (current !== expectedType || val === null)
+        throw new TypeError(`${label} is invalid: expected ${expectedType}, got ${current}`);
+    }
+    const iter = (f, isOpt) => Object.entries(f).forEach(([k, v]) => checkField(k, v, isOpt));
+    iter(fields, false);
+    iter(optFields, true);
+  }
+
+  // node_modules/@noble/hashes/_u64.js
+  var U32_MASK64 = /* @__PURE__ */ (() => BigInt(2 ** 32 - 1))();
+  var _32n = /* @__PURE__ */ BigInt(32);
+  function fromBig(n, le = false) {
+    if (le)
+      return { h: Number(n & U32_MASK64), l: Number(n >> _32n & U32_MASK64) };
+    return { h: Number(n >> _32n & U32_MASK64) | 0, l: Number(n & U32_MASK64) | 0 };
+  }
+  function split(lst, le = false) {
+    const len = lst.length;
+    let Ah = new Uint32Array(len);
+    let Al = new Uint32Array(len);
+    for (let i = 0; i < len; i++) {
+      const { h, l } = fromBig(lst[i], le);
+      [Ah[i], Al[i]] = [h, l];
+    }
+    return [Ah, Al];
+  }
+
+  // node_modules/@noble/hashes/sha3.js
+  var _0n = BigInt(0);
+  var _1n = BigInt(1);
+  var _2n = BigInt(2);
+  var _7n = BigInt(7);
+  var _256n = BigInt(256);
+  var _0x71n = BigInt(113);
+  var SHA3_PI = [];
+  var SHA3_ROTL = [];
+  var _SHA3_IOTA = [];
+  for (let round = 0, R = _1n, x = 1, y = 0; round < 24; round++) {
+    [x, y] = [y, (2 * x + 3 * y) % 5];
+    SHA3_PI.push(2 * (5 * y + x));
+    SHA3_ROTL.push((round + 1) * (round + 2) / 2 % 64);
+    let t = _0n;
+    for (let j = 0; j < 7; j++) {
+      R = (R << _1n ^ (R >> _7n) * _0x71n) % _256n;
+      if (R & _2n)
+        t ^= _1n << (_1n << BigInt(j)) - _1n;
+    }
+    _SHA3_IOTA.push(t);
+  }
+  var IOTAS = split(_SHA3_IOTA, true);
+  var SHA3_IOTA_H = IOTAS[0];
+  var SHA3_IOTA_L = IOTAS[1];
+  var rotlSH = (h, l, s) => h << s | l >>> 32 - s;
+  var rotlSL = (h, l, s) => l << s | h >>> 32 - s;
+  var rotlBH = (h, l, s) => l << s - 32 | h >>> 64 - s;
+  var rotlBL = (h, l, s) => h << s - 32 | l >>> 64 - s;
+  var rotlH = (h, l, s) => s > 32 ? rotlBH(h, l, s) : rotlSH(h, l, s);
+  var rotlL = (h, l, s) => s > 32 ? rotlBL(h, l, s) : rotlSL(h, l, s);
+  var B = new Uint32Array(5 * 2);
+  function keccakP(s, rounds = 24) {
+    if (!(s instanceof Uint32Array))
+      throw new TypeError('"s" expected Uint32Array(50), got type=' + typeof s);
+    if (s.length !== 50)
+      throw new RangeError('"s" expected Uint32Array(50), got length=' + s.length);
+    anumber(rounds, "rounds");
+    if (rounds < 1 || rounds > 24)
+      throw new Error('"rounds" expected integer 1..24');
+    for (let round = 24 - rounds; round < 24; round++) {
+      for (let x = 0; x < 10; x++)
+        B[x] = s[x] ^ s[x + 10] ^ s[x + 20] ^ s[x + 30] ^ s[x + 40];
+      for (let x = 0; x < 10; x += 2) {
+        const idx1 = (x + 8) % 10;
+        const idx0 = (x + 2) % 10;
+        const B0 = B[idx0];
+        const B1 = B[idx0 + 1];
+        const Th = rotlH(B0, B1, 1) ^ B[idx1];
+        const Tl = rotlL(B0, B1, 1) ^ B[idx1 + 1];
+        for (let y = 0; y < 50; y += 10) {
+          s[x + y] ^= Th;
+          s[x + y + 1] ^= Tl;
+        }
+      }
+      let curH = s[2];
+      let curL = s[3];
+      for (let t = 0; t < 24; t++) {
+        const shift = SHA3_ROTL[t];
+        const Th = rotlH(curH, curL, shift);
+        const Tl = rotlL(curH, curL, shift);
+        const PI = SHA3_PI[t];
+        curH = s[PI];
+        curL = s[PI + 1];
+        s[PI] = Th;
+        s[PI + 1] = Tl;
+      }
+      for (let y = 0; y < 50; y += 10) {
+        const b0 = s[y], b1 = s[y + 1], b2 = s[y + 2], b3 = s[y + 3];
+        s[y] ^= ~s[y + 2] & s[y + 4];
+        s[y + 1] ^= ~s[y + 3] & s[y + 5];
+        s[y + 2] ^= ~s[y + 4] & s[y + 6];
+        s[y + 3] ^= ~s[y + 5] & s[y + 7];
+        s[y + 4] ^= ~s[y + 6] & s[y + 8];
+        s[y + 5] ^= ~s[y + 7] & s[y + 9];
+        s[y + 6] ^= ~s[y + 8] & b0;
+        s[y + 7] ^= ~s[y + 9] & b1;
+        s[y + 8] ^= ~b0 & b2;
+        s[y + 9] ^= ~b1 & b3;
+      }
+      s[0] ^= SHA3_IOTA_H[round];
+      s[1] ^= SHA3_IOTA_L[round];
+    }
+    clean(B);
+  }
+  var Keccak = class _Keccak {
+    // NOTE: we accept arguments in bytes instead of bits here.
+    constructor(blockLen, suffix, outputLen, enableXOF = false, rounds = 24) {
+      __publicField(this, "state");
+      __publicField(this, "pos", 0);
+      __publicField(this, "posOut", 0);
+      __publicField(this, "finished", false);
+      __publicField(this, "state32");
+      __publicField(this, "destroyed", false);
+      __publicField(this, "blockLen");
+      __publicField(this, "suffix");
+      __publicField(this, "outputLen");
+      __publicField(this, "canXOF");
+      __publicField(this, "enableXOF", false);
+      __publicField(this, "rounds");
+      anumber(blockLen, "blockLen");
+      anumber(suffix, "suffix");
+      anumber(rounds, "rounds");
+      abool(enableXOF, "enableXOF");
+      this.blockLen = blockLen;
+      this.suffix = suffix;
+      this.outputLen = outputLen;
+      this.enableXOF = enableXOF;
+      this.canXOF = enableXOF;
+      this.rounds = rounds;
+      anumber(outputLen, "outputLen");
+      if (!(0 < blockLen && blockLen < 200))
+        throw new Error('"blockLen" must be 1..199');
+      this.state = new Uint8Array(200);
+      this.state32 = u32(this.state);
+    }
+    clone() {
+      return this._cloneInto();
+    }
+    keccak() {
+      swap32IfBE(this.state32);
+      keccakP(this.state32, this.rounds);
+      swap32IfBE(this.state32);
+      this.posOut = 0;
+      this.pos = 0;
+    }
+    update(data) {
+      aexists(this);
+      abytes(data);
+      const { blockLen, state, state32 } = this;
+      const len = data.length;
+      const canUseU32 = blockLen % 4 === 0 && data.byteOffset % 4 === 0;
+      const blockLen32 = blockLen / 4;
+      const data32 = canUseU32 && len >= blockLen ? u32(data) : void 0;
+      for (let pos = 0; pos < len; ) {
+        if (data32 !== void 0 && this.pos === 0 && pos % 4 === 0 && len - pos >= blockLen) {
+          for (let i = 0, o = pos / 4; i < blockLen32; i++)
+            state32[i] ^= data32[o + i];
+          pos += blockLen;
+          this.pos = blockLen;
+          this.keccak();
+          continue;
+        }
+        const take = Math.min(blockLen - this.pos, len - pos);
+        for (let i = 0; i < take; i++)
+          state[this.pos++] ^= data[pos++];
+        if (this.pos === blockLen)
+          this.keccak();
+      }
+      return this;
+    }
+    finish() {
+      if (this.finished)
+        return;
+      this.finished = true;
+      const { state, suffix, pos, blockLen } = this;
+      state[pos] ^= suffix;
+      if ((suffix & 128) !== 0 && pos === blockLen - 1)
+        this.keccak();
+      state[blockLen - 1] ^= 128;
+      this.keccak();
+    }
+    writeInto(out) {
+      aexists(this, false);
+      abytes(out);
+      this.finish();
+      const bufferOut = this.state;
+      const { blockLen } = this;
+      for (let pos = 0, len = out.length; pos < len; ) {
+        if (this.posOut >= blockLen)
+          this.keccak();
+        const take = Math.min(blockLen - this.posOut, len - pos);
+        out.set(bufferOut.subarray(this.posOut, this.posOut + take), pos);
+        this.posOut += take;
+        pos += take;
+      }
+      return out;
+    }
+    xofInto(out) {
+      if (!this.enableXOF)
+        throw new Error("XOF is not enabled");
+      return this.writeInto(out);
+    }
+    xof(bytes) {
+      anumber(bytes);
+      return this.xofInto(new Uint8Array(bytes));
+    }
+    digestInto(out) {
+      aoutput(out, this);
+      if (this.finished)
+        throw new Error("digest() was already called");
+      this.writeInto(out.length === this.outputLen ? out : out.subarray(0, this.outputLen));
+      this.destroy();
+    }
+    digest() {
+      const out = new Uint8Array(this.outputLen);
+      this.digestInto(out);
+      return out;
+    }
+    destroy() {
+      this.destroyed = true;
+      clean(this.state);
+    }
+    _cloneInto(to) {
+      const { blockLen, suffix, outputLen, rounds, enableXOF } = this;
+      to || (to = new _Keccak(blockLen, suffix, outputLen, enableXOF, rounds));
+      to.blockLen = blockLen;
+      to.state32.set(this.state32);
+      to.pos = this.pos;
+      to.posOut = this.posOut;
+      to.finished = this.finished;
+      to.rounds = rounds;
+      to.suffix = suffix;
+      to.outputLen = outputLen;
+      to.enableXOF = enableXOF;
+      to.canXOF = this.canXOF;
+      to.destroyed = this.destroyed;
+      return to;
+    }
+  };
+  var genShake = (suffix, blockLen, outputLen, info = {}) => createHasher((opts = {}) => {
+    opts = checkOpts({}, opts);
+    return new Keccak(blockLen, suffix, opts.dkLen === void 0 ? outputLen : opts.dkLen, true);
+  }, info);
+  var shake128 = /* @__PURE__ */ genShake(31, 168, 16, /* @__PURE__ */ oidNist(11));
+  var shake256 = /* @__PURE__ */ genShake(31, 136, 32, /* @__PURE__ */ oidNist(12));
+
+  // node_modules/@noble/curves/abstract/fft.js
+  function checkU32(n, title = "n") {
+    if (typeof n !== "number")
+      throw new TypeError(`wrong u32 integer "${title}": expected number, got type=${typeof n}`);
+    if (!Number.isSafeInteger(n) || n < 0 || n > 4294967295)
+      throw new RangeError(`wrong u32 integer "${title}": expected 0..4294967295, got ${n}`);
+    return n;
+  }
+  function isPowerOfTwo(x) {
+    checkU32(x, "x");
+    return (x & x - 1) === 0 && x !== 0;
+  }
+  function reverseBits(n, bits) {
+    checkU32(n);
+    if (typeof bits !== "number")
+      throw new TypeError('"bits" expected number, got type=' + typeof bits);
+    if (!Number.isSafeInteger(bits) || bits < 0 || bits > 32)
+      throw new Error(`expected integer 0 <= bits <= 32, got ${bits}`);
+    let reversed = 0;
+    for (let i = 0; i < bits; i++, n >>>= 1)
+      reversed = reversed << 1 | n & 1;
+    return reversed >>> 0;
+  }
+  function log2(n) {
+    checkU32(n);
+    return 31 - Math.clz32(n);
+  }
+  function bitReversalInplace(values) {
+    if (!values || typeof values !== "object" || typeof values.length !== "number")
+      throw new TypeError('"values" expected array-like, got type=' + typeof values);
+    const n = values.length;
+    if (!isPowerOfTwo(n))
+      throw new Error("expected positive power-of-two length, got " + n);
+    const bits = log2(n);
+    for (let i = 0; i < n; i++) {
+      const j = reverseBits(i, bits);
+      if (i < j) {
+        const tmp = values[i];
+        values[i] = values[j];
+        values[j] = tmp;
+      }
+    }
+    return values;
+  }
+  var FFTCore = (F2, coreOpts) => {
+    validateObject(coreOpts, { N: "number", roots: "object", dit: "boolean" }, { invertButterflies: "boolean", skipStages: "number", brp: "boolean" }, "coreOpts");
+    const { N: N2, roots, dit, invertButterflies = false, skipStages = 0, brp = true } = coreOpts;
+    checkU32(N2, "coreOpts.N");
+    const bits = log2(N2);
+    if (!isPowerOfTwo(N2))
+      throw new Error("FFT: Polynomial size should be power of two");
+    checkU32(skipStages, "coreOpts.skipStages");
+    const maxSkipStages = bits === 0 ? 0 : bits - 1;
+    if (skipStages > maxSkipStages)
+      throw new Error(`FFT: wrong skipStages: expected 0 <= skipStages <= ${maxSkipStages}`);
+    if (roots.length !== N2)
+      throw new Error(`FFT: wrong roots length: expected ${N2}, got ${roots.length}`);
+    const isDit = dit !== invertButterflies;
+    return (values) => {
+      if (values.length !== N2)
+        throw new Error("FFT: wrong Polynomial length");
+      if (dit && brp)
+        bitReversalInplace(values);
+      for (let i = 0, g = 1; i < bits - skipStages; i++) {
+        const s = dit ? i + 1 + skipStages : bits - i;
+        const m = 1 << s;
+        const m2 = m >> 1;
+        const stride = N2 >> s;
+        for (let k = 0; k < N2; k += m) {
+          for (let j = 0, grp = g++; j < m2; j++) {
+            const rootPos = invertButterflies ? dit ? N2 - grp : grp : j * stride;
+            const i0 = k + j;
+            const i1 = k + j + m2;
+            const omega = roots[rootPos];
+            const b = values[i1];
+            const a = values[i0];
+            if (isDit) {
+              const t = F2.mul(b, omega);
+              values[i0] = F2.add(a, t);
+              values[i1] = F2.sub(a, t);
+            } else if (invertButterflies) {
+              values[i0] = F2.add(b, a);
+              values[i1] = F2.mul(F2.sub(b, a), omega);
+            } else {
+              values[i0] = F2.add(a, b);
+              values[i1] = F2.mul(F2.sub(a, b), omega);
+            }
+          }
+        }
+      }
+      if (!dit && brp)
+        bitReversalInplace(values);
+      return values;
+    };
+  };
+
+  // node_modules/@noble/post-quantum/utils.js
+  var abytesDoc = abytes;
+  var randomBytes2 = randomBytes;
+  function aarray2(item, title, inner = () => {
+  }) {
+    if (!Array.isArray(item))
+      throw new TypeError(`"${title}" expected array, got type=${typeof item}`);
+    for (let i = 0; i < item.length; i++)
+      inner(item[i], `${title}[${i}]`);
+    return item;
+  }
+  function aobject3(value, title = "object") {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      throw new TypeError(title === "object" ? "expected valid options object" : `"${title}" expected object, got type=${typeof value}`);
+    return value;
+  }
+  function equalBytes(a, b) {
+    a = abytes(a);
+    b = abytes(b);
+    if (a.length !== b.length)
+      return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++)
+      diff |= a[i] ^ b[i];
+    return diff === 0;
+  }
+  function validateOpts(opts) {
+    if (isBytes(opts))
+      throw new TypeError('"opts" expected object, got Uint8Array');
+    aobject3(opts, "opts");
+    const proto = Object.getPrototypeOf(opts);
+    if (proto !== null && proto !== Object.prototype)
+      throw new TypeError('"opts" expected a plain object');
+  }
+  var VER_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+    "context"
+  ]);
+  var SIG_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+    "context",
+    "extraEntropy"
+  ]);
+  function checkOptKeys(opts, allowed) {
+    validateOpts(opts);
+    const normalized = Object.assign(/* @__PURE__ */ Object.create(null), opts);
+    for (const [k, v] of Object.entries(normalized)) {
+      if (v === void 0)
+        continue;
+      if (!allowed.includes(k))
+        throw new TypeError('unexpected option "' + String(k) + '"; expected one of: ' + allowed.join(", "));
+    }
+    return Object.freeze(normalized);
+  }
+  function validateVerOpts(opts, allowed = VER_OPT_KEYS) {
+    const normalized = checkOptKeys(opts, allowed);
+    if (normalized.context !== void 0)
+      abytes(normalized.context, void 0, "opts.context");
+    return normalized;
+  }
+  function validateSigOpts(opts, allowed = SIG_OPT_KEYS) {
+    const normalized = checkOptKeys(opts, allowed);
+    if (normalized.context !== void 0)
+      abytes(normalized.context, void 0, "opts.context");
+    if (normalized.extraEntropy !== false && normalized.extraEntropy !== void 0)
+      abytes(normalized.extraEntropy, void 0, "opts.extraEntropy");
+    return normalized;
+  }
+  function splitCoder(label, ...lengths) {
+    const getLength = (c) => typeof c === "number" ? c : c.bytesLen;
+    const bytesLen = lengths.reduce((sum, a) => sum + getLength(a), 0);
+    return {
+      bytesLen,
+      encode: (bufs) => {
+        const res = new Uint8Array(bytesLen);
+        for (let i = 0, pos = 0; i < lengths.length; i++) {
+          const c = lengths[i];
+          const l = getLength(c);
+          const b = typeof c === "number" ? bufs[i] : c.encode(bufs[i]);
+          abytes(b, l, label);
+          res.set(b, pos);
+          if (typeof c !== "number")
+            b.fill(0);
+          pos += l;
+        }
+        return res;
+      },
+      decode: (buf) => {
+        abytes(buf, bytesLen, label);
+        const res = [];
+        for (const c of lengths) {
+          const l = getLength(c);
+          const b = buf.subarray(0, l);
+          res.push(typeof c === "number" ? b : c.decode(b));
+          buf = buf.subarray(l);
+        }
+        return res;
+      }
+    };
+  }
+  function vecCoder(c, vecLen) {
+    const coder = c;
+    const bytesLen = vecLen * coder.bytesLen;
+    return {
+      bytesLen,
+      encode: (u) => {
+        const uArr = aarray2(u, "u");
+        if (uArr.length !== vecLen)
+          throw new RangeError(`vecCoder.encode: wrong length=${uArr.length}. Expected: ${vecLen}`);
+        const res = new Uint8Array(bytesLen);
+        for (let i = 0, pos = 0; i < uArr.length; i++) {
+          const b = coder.encode(uArr[i]);
+          res.set(b, pos);
+          b.fill(0);
+          pos += b.length;
+        }
+        return res;
+      },
+      decode: (a) => {
+        abytes(a, bytesLen);
+        const r = [];
+        for (let i = 0; i < a.length; i += coder.bytesLen)
+          r.push(coder.decode(a.subarray(i, i + coder.bytesLen)));
+        return r;
+      }
+    };
+  }
+  function cleanBytes(...list) {
+    for (const t of list) {
+      if (Array.isArray(t))
+        for (const b of t)
+          b.fill(0);
+      else
+        t.fill(0);
+    }
+  }
+  function getMask(bits) {
+    anumber(bits, "bits");
+    if (bits > 32)
+      throw new RangeError('"bits" expected <= 32, got ' + bits);
+    return bits === 32 ? 4294967295 : ~(-1 << bits) >>> 0;
+  }
+  var EMPTY = /* @__PURE__ */ Uint8Array.of();
+  function getMessage(msg, ctx = EMPTY) {
+    abytes(msg, void 0, "msg");
+    abytes(ctx, void 0, "ctx");
+    if (ctx.length > 255)
+      throw new RangeError("context should be 255 bytes or less");
+    return concatBytes(new Uint8Array([0, ctx.length]), ctx, msg);
+  }
+  var oidNistP = /* @__PURE__ */ Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2]);
+  var XOF_OID_OUTPUT_LEN = /* @__PURE__ */ (() => ({
+    "060960864801650304020b": 32,
+    // id-shake128, SHAKE128(M, 256)
+    "060960864801650304020c": 64
+    // id-shake256, SHAKE256(M, 512)
+  }))();
+  function checkHash(hash, requiredStrength = 0) {
+    if (typeof hash !== "function" || typeof hash.create !== "function")
+      throw new TypeError('"hash" expected hash function, got type=' + typeof hash);
+    ahash(hash);
+    anumber(requiredStrength, "requiredStrength");
+    const oid = hash.oid;
+    abytes(oid, void 0, "hash.oid");
+    if (!equalBytes(oid.subarray(0, 10), oidNistP))
+      throw new Error('"hash.oid" is invalid: expected NIST hash');
+    const xofLen = XOF_OID_OUTPUT_LEN[bytesToHex(oid)];
+    if (xofLen !== void 0 && hash.outputLen !== xofLen) {
+      throw new Error("Pre-hash XOF output length must be " + xofLen + " bytes for this OID, got: " + hash.outputLen);
+    }
+    const collisionResistance = hash.outputLen * 8 / 2;
+    if (requiredStrength > collisionResistance) {
+      throw new Error("Pre-hash security strength too low: " + collisionResistance + ", required: " + requiredStrength);
+    }
+  }
+  function getMessagePrehash(hash, msg, ctx = EMPTY) {
+    checkHash(hash);
+    abytes(msg, void 0, "msg");
+    abytes(ctx, void 0, "ctx");
+    if (ctx.length > 255)
+      throw new RangeError("context should be 255 bytes or less");
+    const hashed = hash(msg);
+    return concatBytes(new Uint8Array([1, ctx.length]), ctx, hash.oid, hashed);
+  }
+
+  // node_modules/@noble/post-quantum/_crystals.js
+  var genCrystals = (opts) => {
+    const { newPoly: newPoly2, N: N2, Q: Q2, F: F2, ROOT_OF_UNITY: ROOT_OF_UNITY2, brvBits, isKyber } = opts;
+    const mod = (a, modulo = Q2) => {
+      const result = a % modulo | 0;
+      return (result >= 0 ? result | 0 : modulo + result | 0) | 0;
+    };
+    const smod = (a, modulo = Q2) => {
+      const r = mod(a, modulo) | 0;
+      return (r > modulo >> 1 ? r - modulo | 0 : r) | 0;
+    };
+    function getZettas() {
+      const out = newPoly2(N2);
+      for (let i = 0; i < N2; i++) {
+        const b = reverseBits(i, brvBits);
+        const p = BigInt(ROOT_OF_UNITY2) ** BigInt(b) % BigInt(Q2);
+        out[i] = Number(p) | 0;
+      }
+      return out;
+    }
+    const nttZetas = getZettas();
+    const inv = (_a) => {
+      throw new Error("not implemented");
+    };
+    const field = isKyber ? {
+      add: (a, b) => {
+        const r = a + b | 0;
+        return r >= Q2 ? r - Q2 | 0 : r;
+      },
+      sub: (a, b) => {
+        const r = a - b | 0;
+        return r < 0 ? r + Q2 | 0 : r;
+      },
+      mul: (a, b) => mod((a | 0) * (b | 0)) | 0,
+      inv
+    } : {
+      add: (a, b) => mod((a | 0) + (b | 0)) | 0,
+      sub: (a, b) => mod((a | 0) - (b | 0)) | 0,
+      mul: (a, b) => mod((a | 0) * (b | 0)) | 0,
+      inv
+    };
+    const nttOpts = {
+      N: N2,
+      roots: nttZetas,
+      invertButterflies: true,
+      skipStages: isKyber ? 1 : 0,
+      brp: false
+    };
+    const dif = FFTCore(field, { dit: false, ...nttOpts });
+    const dit = FFTCore(field, { dit: true, ...nttOpts });
+    const NTT = {
+      encode: (r) => {
+        return dif(r);
+      },
+      decode: (r) => {
+        dit(r);
+        for (let i = 0; i < r.length; i++)
+          r[i] = mod(F2 * r[i]);
+        return r;
+      }
+    };
+    const bitsCoder = (d, c) => {
+      for (let i = 0, bufLen = 0; i < N2; i++) {
+        bufLen += d;
+        if (bufLen > 32)
+          getMask(bufLen);
+        bufLen %= 8;
+      }
+      const mask = getMask(d);
+      const bytesLen = d * (N2 / 8);
+      return {
+        bytesLen,
+        encode: (poly_) => {
+          const poly = poly_;
+          const r = new Uint8Array(bytesLen);
+          for (let i = 0, buf = 0, bufLen = 0, pos = 0; i < poly.length; i++) {
+            buf |= (c.encode(poly[i]) & mask) << bufLen;
+            bufLen += d;
+            for (; bufLen >= 8; bufLen -= 8, buf >>= 8)
+              r[pos++] = buf & 255;
+          }
+          return r;
+        },
+        decode: (bytes) => {
+          const r = newPoly2(N2);
+          for (let i = 0, buf = 0, bufLen = 0, pos = 0; i < bytes.length; i++) {
+            buf |= bytes[i] << bufLen;
+            bufLen += 8;
+            for (; bufLen >= d; bufLen -= d, buf >>= d)
+              r[pos++] = c.decode(buf & mask);
+          }
+          return r;
+        }
+      };
+    };
+    return {
+      mod,
+      smod,
+      nttZetas,
+      NTT: {
+        encode: (r) => NTT.encode(r),
+        decode: (r) => NTT.decode(r)
+      },
+      bitsCoder
+    };
+  };
+  var createXofShake = (shake) => (seed, blockLen) => {
+    if (!blockLen)
+      blockLen = shake.blockLen;
+    const _seed = new Uint8Array(seed.length + 2);
+    _seed.set(seed);
+    const seedLen = seed.length;
+    const buf = new Uint8Array(blockLen);
+    let h = shake.create({});
+    let calls = 0;
+    let xofs = 0;
+    return {
+      stats: () => ({ calls, xofs }),
+      get: (x, y) => {
+        _seed[seedLen + 0] = x;
+        _seed[seedLen + 1] = y;
+        h.destroy();
+        h = shake.create({}).update(_seed);
+        calls++;
+        return () => {
+          xofs++;
+          return h.xofInto(buf);
+        };
+      },
+      clean: () => {
+        h.destroy();
+        cleanBytes(buf, _seed);
+      }
+    };
+  };
+  var XOF128 = /* @__PURE__ */ createXofShake(shake128);
+  var XOF256 = /* @__PURE__ */ createXofShake(shake256);
+
+  // node_modules/@noble/post-quantum/ml-dsa.js
+  var INTERNAL_SIG_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+    "extraEntropy",
+    "externalMu"
+  ]);
+  var INTERNAL_VER_OPT_KEYS = /* @__PURE__ */ Object.freeze(["externalMu"]);
+  function validateInternalOpts(opts, allowed) {
+    const normalized = checkOptKeys(opts, allowed);
+    if (normalized.externalMu !== void 0)
+      abool2(normalized.externalMu, "opts.externalMu");
+    return normalized;
+  }
+  var N = 256;
+  var Q = 8380417;
+  var ROOT_OF_UNITY = 1753;
+  var F = 8347681;
+  var D = 13;
+  var GAMMA2_1 = Math.floor((Q - 1) / 88) | 0;
+  var GAMMA2_2 = Math.floor((Q - 1) / 32) | 0;
+  var PARAMS = /* @__PURE__ */ (() => Object.freeze({
+    2: Object.freeze({
+      K: 4,
+      L: 4,
+      D,
+      GAMMA1: 2 ** 17,
+      GAMMA2: GAMMA2_1,
+      TAU: 39,
+      ETA: 2,
+      OMEGA: 80
+    }),
+    3: Object.freeze({
+      K: 6,
+      L: 5,
+      D,
+      GAMMA1: 2 ** 19,
+      GAMMA2: GAMMA2_2,
+      TAU: 49,
+      ETA: 4,
+      OMEGA: 55
+    }),
+    5: Object.freeze({
+      K: 8,
+      L: 7,
+      D,
+      GAMMA1: 2 ** 19,
+      GAMMA2: GAMMA2_2,
+      TAU: 60,
+      ETA: 2,
+      OMEGA: 75
+    })
+  }))();
+  var newPoly = (n) => new Int32Array(n);
+  var crystals = /* @__PURE__ */ genCrystals({
+    N,
+    Q,
+    F,
+    ROOT_OF_UNITY,
+    newPoly,
+    isKyber: false,
+    brvBits: 8
+  });
+  var id = (n) => n;
+  var polyCoder = (d, compress = id, verify = id) => crystals.bitsCoder(d, {
+    encode: (i) => compress(verify(i)),
+    decode: (i) => verify(compress(i))
+  });
+  var polyAdd = (a_, b_) => {
+    const a = a_;
+    const b = b_;
+    for (let i = 0; i < a.length; i++)
+      a[i] = crystals.mod(a[i] + b[i]);
+    return a;
+  };
+  var polySub = (a_, b_) => {
+    const a = a_;
+    const b = b_;
+    for (let i = 0; i < a.length; i++)
+      a[i] = crystals.mod(a[i] - b[i]);
+    return a;
+  };
+  var polyShiftl = (p_) => {
+    const p = p_;
+    for (let i = 0; i < N; i++)
+      p[i] <<= D;
+    return p;
+  };
+  var polyChknorm = (p_, B2) => {
+    const p = p_;
+    for (let i = 0; i < N; i++)
+      if (Math.abs(crystals.smod(p[i])) >= B2)
+        return true;
+    return false;
+  };
+  var MultiplyNTTs = (a_, b_) => {
+    const a = a_;
+    const b = b_;
+    const c = newPoly(N);
+    for (let i = 0; i < a.length; i++)
+      c[i] = crystals.mod(a[i] * b[i]);
+    return c;
+  };
+  function RejNTTPoly(xof_) {
+    const xof = xof_;
+    const r = newPoly(N);
+    for (let j = 0; j < N; ) {
+      const b = xof();
+      if (b.length % 3)
+        throw new Error("RejNTTPoly: unaligned block");
+      for (let i = 0; j < N && i <= b.length - 3; i += 3) {
+        const t = (b[i + 0] | b[i + 1] << 8 | b[i + 2] << 16) & 8388607;
+        if (t < Q)
+          r[j++] = t;
+      }
+    }
+    return r;
+  }
+  function getDilithium(opts_) {
+    const opts = opts_;
+    const { K, L, GAMMA1, GAMMA2, TAU, ETA, OMEGA } = opts;
+    const { CRH_BYTES, TR_BYTES, C_TILDE_BYTES, XOF128: XOF1282, XOF256: XOF2562, securityLevel } = opts;
+    if (![2, 4].includes(ETA))
+      throw new Error("Wrong ETA");
+    if (![1 << 17, 1 << 19].includes(GAMMA1))
+      throw new Error("Wrong GAMMA1");
+    if (![GAMMA2_1, GAMMA2_2].includes(GAMMA2))
+      throw new Error("Wrong GAMMA2");
+    const BETA = TAU * ETA;
+    const decompose = (r) => {
+      const rPlus = crystals.mod(r);
+      const r0 = crystals.smod(rPlus, 2 * GAMMA2) | 0;
+      if (rPlus - r0 === Q - 1)
+        return { r1: 0 | 0, r0: r0 - 1 | 0 };
+      const r1 = Math.floor((rPlus - r0) / (2 * GAMMA2)) | 0;
+      return { r1, r0 };
+    };
+    const HighBits = (r) => decompose(r).r1;
+    const LowBits = (r) => decompose(r).r0;
+    const MakeHint = (z, r) => {
+      const res0 = z <= GAMMA2 || z > Q - GAMMA2 || z === Q - GAMMA2 && r === 0 ? 0 : 1;
+      return res0;
+    };
+    const HINT_M = Math.floor((Q - 1) / (2 * GAMMA2));
+    const UseHint = (h, r) => {
+      const { r1, r0 } = decompose(r);
+      if (h === 1)
+        return r0 > 0 ? crystals.mod(r1 + 1, HINT_M) | 0 : crystals.mod(r1 - 1, HINT_M) | 0;
+      return r1 | 0;
+    };
+    const Power2Round = (r) => {
+      const rPlus = crystals.mod(r);
+      const r0 = crystals.smod(rPlus, 2 ** D) | 0;
+      return { r1: Math.floor((rPlus - r0) / 2 ** D) | 0, r0 };
+    };
+    const hintCoder = {
+      bytesLen: OMEGA + K,
+      encode: (h_) => {
+        const h = h_;
+        if (h === false)
+          throw new Error("hint.encode: hint is false");
+        const res = new Uint8Array(OMEGA + K);
+        for (let i = 0, k = 0; i < K; i++) {
+          for (let j = 0; j < N; j++)
+            if (h[i][j] !== 0)
+              res[k++] = j;
+          res[OMEGA + i] = k;
+        }
+        return res;
+      },
+      decode: (buf) => {
+        const h = [];
+        let k = 0;
+        for (let i = 0; i < K; i++) {
+          const hi = newPoly(N);
+          if (buf[OMEGA + i] < k || buf[OMEGA + i] > OMEGA)
+            return false;
+          for (let j = k; j < buf[OMEGA + i]; j++) {
+            if (j > k && buf[j] <= buf[j - 1])
+              return false;
+            hi[buf[j]] = 1;
+          }
+          k = buf[OMEGA + i];
+          h.push(hi);
+        }
+        for (let j = k; j < OMEGA; j++)
+          if (buf[j] !== 0)
+            return false;
+        return h;
+      }
+    };
+    const ETACoder = polyCoder(ETA === 2 ? 3 : 4, (i) => ETA - i, (i) => {
+      if (!(-ETA <= i && i <= ETA))
+        throw new Error(`malformed key s1/s3 ${i} outside of ETA range [${-ETA}, ${ETA}]`);
+      return i;
+    });
+    const T0Coder = polyCoder(13, (i) => (1 << D - 1) - i);
+    const T1Coder = polyCoder(10);
+    const ZCoder = polyCoder(GAMMA1 === 1 << 17 ? 18 : 20, (i) => crystals.smod(GAMMA1 - i));
+    const W1Coder = polyCoder(GAMMA2 === GAMMA2_1 ? 6 : 4);
+    const W1Vec = vecCoder(W1Coder, K);
+    const publicCoder = splitCoder("publicKey", 32, vecCoder(T1Coder, K));
+    const secretCoder = splitCoder("secretKey", 32, 32, TR_BYTES, vecCoder(ETACoder, L), vecCoder(ETACoder, K), vecCoder(T0Coder, K));
+    const sigCoder = splitCoder("signature", C_TILDE_BYTES, vecCoder(ZCoder, L), hintCoder);
+    const CoefFromHalfByte = ETA === 2 ? (n) => n < 15 ? 2 - n % 5 : false : (n) => n < 9 ? 4 - n : false;
+    function RejBoundedPoly(xof_) {
+      const xof = xof_;
+      const r = newPoly(N);
+      for (let j = 0; j < N; ) {
+        const b = xof();
+        for (let i = 0; j < N && i < b.length; i += 1) {
+          const d1 = CoefFromHalfByte(b[i] & 15);
+          const d2 = CoefFromHalfByte(b[i] >> 4 & 15);
+          if (d1 !== false)
+            r[j++] = d1;
+          if (j < N && d2 !== false)
+            r[j++] = d2;
+        }
+      }
+      return r;
+    }
+    const SampleInBall = (seed) => {
+      const pre = newPoly(N);
+      const s = shake256.create({}).update(seed);
+      const buf = new Uint8Array(shake256.blockLen);
+      s.xofInto(buf);
+      const masks = buf.slice(0, 8);
+      for (let i = N - TAU, pos = 8, maskPos = 0, maskBit = 0; i < N; i++) {
+        let b = i + 1;
+        for (; b > i; ) {
+          b = buf[pos++];
+          if (pos < shake256.blockLen)
+            continue;
+          s.xofInto(buf);
+          pos = 0;
+        }
+        pre[i] = pre[b];
+        pre[b] = 1 - ((masks[maskPos] >> maskBit++ & 1) << 1);
+        if (maskBit >= 8) {
+          maskPos++;
+          maskBit = 0;
+        }
+      }
+      return pre;
+    };
+    const polyPowerRound = (p_) => {
+      const p = p_;
+      const res0 = newPoly(N);
+      const res1 = newPoly(N);
+      for (let i = 0; i < p.length; i++) {
+        const { r0, r1 } = Power2Round(p[i]);
+        res0[i] = r0;
+        res1[i] = r1;
+      }
+      return { r0: res0, r1: res1 };
+    };
+    const polyUseHint = (u_, h_) => {
+      const u = u_;
+      const h = h_;
+      for (let i = 0; i < N; i++)
+        u[i] = UseHint(h[i], u[i]);
+      return u;
+    };
+    const polyMakeHint = (a_, b_) => {
+      const a = a_;
+      const b = b_;
+      const v = newPoly(N);
+      let cnt = 0;
+      for (let i = 0; i < N; i++) {
+        const h = MakeHint(a[i], b[i]);
+        v[i] = h;
+        cnt += h;
+      }
+      return { v, cnt };
+    };
+    const signRandBytes = 32;
+    const seedCoder = splitCoder("seed", 32, 64, 32);
+    const internal = Object.freeze({
+      info: Object.freeze({ type: "internal-ml-dsa" }),
+      lengths: Object.freeze({
+        secretKey: secretCoder.bytesLen,
+        publicKey: publicCoder.bytesLen,
+        seed: 32,
+        signature: sigCoder.bytesLen,
+        signRand: signRandBytes
+      }),
+      keygen: (seed) => {
+        const seedDst = new Uint8Array(32 + 2);
+        const randSeed = seed === void 0;
+        if (randSeed)
+          seed = randomBytes2(32);
+        abytesDoc(seed, 32, "seed");
+        seedDst.set(seed);
+        if (randSeed)
+          cleanBytes(seed);
+        seedDst[32] = K;
+        seedDst[33] = L;
+        const [rho, rhoPrime, K_] = seedCoder.decode(shake256(seedDst, { dkLen: seedCoder.bytesLen }));
+        const xofPrime = XOF2562(rhoPrime);
+        const s1 = [];
+        for (let i = 0; i < L; i++)
+          s1.push(RejBoundedPoly(xofPrime.get(i & 255, i >> 8 & 255)));
+        const s2 = [];
+        for (let i = L; i < L + K; i++)
+          s2.push(RejBoundedPoly(xofPrime.get(i & 255, i >> 8 & 255)));
+        const s1Hat = s1.map((i) => crystals.NTT.encode(i.slice()));
+        const t0 = [];
+        const t1 = [];
+        const xof = XOF1282(rho);
+        const t = newPoly(N);
+        for (let i = 0; i < K; i++) {
+          cleanBytes(t);
+          for (let j = 0; j < L; j++) {
+            const aij = RejNTTPoly(xof.get(j, i));
+            polyAdd(t, MultiplyNTTs(aij, s1Hat[j]));
+          }
+          crystals.NTT.decode(t);
+          const { r0, r1 } = polyPowerRound(polyAdd(t, s2[i]));
+          t0.push(r0);
+          t1.push(r1);
+        }
+        const publicKey = publicCoder.encode([rho, t1]);
+        const tr = shake256(publicKey, { dkLen: TR_BYTES });
+        const secretKey = secretCoder.encode([rho, K_, tr, s1, s2, t0]);
+        xof.clean();
+        xofPrime.clean();
+        cleanBytes(rho, rhoPrime, K_, s1, s2, s1Hat, t, t0, t1, tr, seedDst);
+        return {
+          publicKey,
+          secretKey
+        };
+      },
+      getPublicKey: (secretKey) => {
+        const [rho, _K, _tr, s1, s2, _t0] = secretCoder.decode(secretKey);
+        const xof = XOF1282(rho);
+        const s1Hat = s1.map((p) => crystals.NTT.encode(p.slice()));
+        const t1 = [];
+        const tmp = newPoly(N);
+        for (let i = 0; i < K; i++) {
+          tmp.fill(0);
+          for (let j = 0; j < L; j++) {
+            const aij = RejNTTPoly(xof.get(j, i));
+            polyAdd(tmp, MultiplyNTTs(aij, s1Hat[j]));
+          }
+          crystals.NTT.decode(tmp);
+          polyAdd(tmp, s2[i]);
+          const { r1 } = polyPowerRound(tmp);
+          t1.push(r1);
+        }
+        xof.clean();
+        cleanBytes(tmp, s1Hat, _t0, s1, s2);
+        return publicCoder.encode([rho, t1]);
+      },
+      // NOTE: random is optional.
+      sign: (msg, secretKey, opts2 = {}) => {
+        opts2 = validateSigOpts(opts2, INTERNAL_SIG_OPT_KEYS);
+        opts2 = validateInternalOpts(opts2, INTERNAL_SIG_OPT_KEYS);
+        const { extraEntropy: random, externalMu = false } = opts2;
+        if (externalMu)
+          abytesDoc(msg, CRH_BYTES, "mu");
+        const ownRnd = random === false || random === void 0;
+        const rnd = random === false ? new Uint8Array(32) : random === void 0 ? randomBytes2(signRandBytes) : random;
+        abytesDoc(rnd, 32, "extraEntropy");
+        const decoded = (() => {
+          try {
+            return secretCoder.decode(secretKey);
+          } catch (error) {
+            if (ownRnd)
+              cleanBytes(rnd);
+            throw error;
+          }
+        })();
+        const [rho, _K, tr, s1, s2, t0] = decoded;
+        const A = [];
+        const xof = XOF1282(rho);
+        for (let i = 0; i < K; i++) {
+          const pv = [];
+          for (let j = 0; j < L; j++)
+            pv.push(RejNTTPoly(xof.get(j, i)));
+          A.push(pv);
+        }
+        xof.clean();
+        for (let i = 0; i < L; i++)
+          crystals.NTT.encode(s1[i]);
+        for (let i = 0; i < K; i++) {
+          crystals.NTT.encode(s2[i]);
+          crystals.NTT.encode(t0[i]);
+        }
+        const mu = externalMu ? msg : (
+          // 6: µ ← H(tr||M, 512)
+          //    ▷ Compute message representative µ
+          shake256.create({ dkLen: CRH_BYTES }).update(tr).update(msg).digest()
+        );
+        const rhoprime = shake256.create({ dkLen: CRH_BYTES }).update(_K).update(rnd).update(mu).digest();
+        if (ownRnd)
+          cleanBytes(rnd);
+        abytesDoc(rhoprime, CRH_BYTES);
+        const x256 = XOF2562(rhoprime, ZCoder.bytesLen);
+        main_loop: for (let kappa = 0; ; ) {
+          const y = [];
+          for (let i = 0; i < L; i++, kappa++)
+            y.push(ZCoder.decode(x256.get(kappa & 255, kappa >> 8)()));
+          const z = y.map((i) => crystals.NTT.encode(i.slice()));
+          const w = [];
+          for (let i = 0; i < K; i++) {
+            const wi = newPoly(N);
+            for (let j = 0; j < L; j++)
+              polyAdd(wi, MultiplyNTTs(A[i][j], z[j]));
+            crystals.NTT.decode(wi);
+            w.push(wi);
+          }
+          const w1 = w.map((j) => j.map(HighBits));
+          const cTilde = shake256.create({ dkLen: C_TILDE_BYTES }).update(mu).update(W1Vec.encode(w1)).digest();
+          const cHat = crystals.NTT.encode(SampleInBall(cTilde));
+          const cs1 = s1.map((i) => MultiplyNTTs(i, cHat));
+          for (let i = 0; i < L; i++) {
+            polyAdd(crystals.NTT.decode(cs1[i]), y[i]);
+            if (polyChknorm(cs1[i], GAMMA1 - BETA)) {
+              cleanBytes(cTilde, cs1, cHat, w1, w, z, y);
+              continue main_loop;
+            }
+          }
+          let cnt = 0;
+          const h = [];
+          for (let i = 0; i < K; i++) {
+            const cs2 = crystals.NTT.decode(MultiplyNTTs(s2[i], cHat));
+            const r0 = polySub(w[i], cs2).map(LowBits);
+            if (polyChknorm(r0, GAMMA2 - BETA)) {
+              cleanBytes(cTilde, cs1, cHat, w1, w, z, y, h, cs2, r0);
+              continue main_loop;
+            }
+            const ct0 = crystals.NTT.decode(MultiplyNTTs(t0[i], cHat));
+            if (polyChknorm(ct0, GAMMA2)) {
+              cleanBytes(cTilde, cs1, cHat, w1, w, z, y, h, cs2, r0, ct0);
+              continue main_loop;
+            }
+            polyAdd(r0, ct0);
+            const hint = polyMakeHint(r0, w1[i]);
+            h.push(hint.v);
+            cnt += hint.cnt;
+          }
+          if (cnt > OMEGA) {
+            cleanBytes(cTilde, cs1, cHat, w1, w, z, y, h);
+            continue;
+          }
+          x256.clean();
+          const res = sigCoder.encode([cTilde, cs1, h]);
+          cleanBytes(cTilde, cs1, h, cHat, w1, w, z, y, rhoprime, s1, s2, t0, ...A);
+          if (!externalMu)
+            cleanBytes(mu);
+          return res;
+        }
+        throw new Error("Unreachable code path reached, report this error");
+      },
+      verify: (sig, msg, publicKey, opts2 = {}) => {
+        opts2 = validateInternalOpts(opts2, INTERNAL_VER_OPT_KEYS);
+        const { externalMu = false } = opts2;
+        if (externalMu)
+          abytesDoc(msg, CRH_BYTES, "mu");
+        const [rho, t1] = publicCoder.decode(publicKey);
+        const tr = shake256(publicKey, { dkLen: TR_BYTES });
+        if (sig.length !== sigCoder.bytesLen)
+          return false;
+        const [cTilde, z, h] = sigCoder.decode(sig);
+        if (h === false)
+          return false;
+        for (let i = 0; i < L; i++)
+          if (polyChknorm(z[i], GAMMA1 - BETA))
+            return false;
+        const mu = externalMu ? msg : (
+          // 7: µ ← H(tr||M, 512)
+          shake256.create({ dkLen: CRH_BYTES }).update(tr).update(msg).digest()
+        );
+        const c = crystals.NTT.encode(SampleInBall(cTilde));
+        const zNtt = z.map((i) => i.slice());
+        for (let i = 0; i < L; i++)
+          crystals.NTT.encode(zNtt[i]);
+        const wTick1 = [];
+        const xof = XOF1282(rho);
+        for (let i = 0; i < K; i++) {
+          const ct12d = MultiplyNTTs(crystals.NTT.encode(polyShiftl(t1[i])), c);
+          const Az = newPoly(N);
+          for (let j = 0; j < L; j++) {
+            const aij = RejNTTPoly(xof.get(j, i));
+            polyAdd(Az, MultiplyNTTs(aij, zNtt[j]));
+          }
+          const wApprox = crystals.NTT.decode(polySub(Az, ct12d));
+          wTick1.push(polyUseHint(wApprox, h[i]));
+        }
+        xof.clean();
+        const c2 = shake256.create({ dkLen: C_TILDE_BYTES }).update(mu).update(W1Vec.encode(wTick1)).digest();
+        for (const t of h) {
+          const sum = t.reduce((acc, i) => acc + i, 0);
+          if (!(sum <= OMEGA))
+            return false;
+        }
+        for (const t of z)
+          if (polyChknorm(t, GAMMA1 - BETA))
+            return false;
+        return equalBytes(cTilde, c2);
+      }
+    });
+    return Object.freeze({
+      info: Object.freeze({ type: "ml-dsa" }),
+      internal,
+      securityLevel,
+      keygen: internal.keygen,
+      lengths: internal.lengths,
+      getPublicKey: internal.getPublicKey,
+      sign: (msg, secretKey, opts2 = {}) => {
+        opts2 = validateSigOpts(opts2);
+        const M = getMessage(msg, opts2.context);
+        const res = internal.sign(M, secretKey, {
+          extraEntropy: opts2.extraEntropy,
+          externalMu: false
+        });
+        cleanBytes(M);
+        return res;
+      },
+      verify: (sig, msg, publicKey, opts2 = {}) => {
+        opts2 = validateVerOpts(opts2);
+        abytesDoc(sig, void 0, "signature");
+        return internal.verify(sig, getMessage(msg, opts2.context), publicKey, { externalMu: false });
+      },
+      prehash: (hash) => {
+        checkHash(hash, securityLevel);
+        const rawHash = hash;
+        return Object.freeze({
+          info: Object.freeze({ type: "hashml-dsa" }),
+          securityLevel,
+          lengths: internal.lengths,
+          keygen: internal.keygen,
+          getPublicKey: internal.getPublicKey,
+          sign: (msg, secretKey, opts2 = {}) => {
+            opts2 = validateSigOpts(opts2);
+            const M = getMessagePrehash(rawHash, msg, opts2.context);
+            const res = internal.sign(M, secretKey, {
+              extraEntropy: opts2.extraEntropy,
+              externalMu: false
+            });
+            cleanBytes(M);
+            return res;
+          },
+          verify: (sig, msg, publicKey, opts2 = {}) => {
+            opts2 = validateVerOpts(opts2);
+            abytesDoc(sig, void 0, "signature");
+            return internal.verify(sig, getMessagePrehash(rawHash, msg, opts2.context), publicKey, {
+              externalMu: false
+            });
+          }
+        });
+      }
+    });
+  }
+  var ml_dsa44 = /* @__PURE__ */ (() => getDilithium({
+    ...PARAMS[2],
+    CRH_BYTES: 64,
+    TR_BYTES: 64,
+    C_TILDE_BYTES: 32,
+    XOF128,
+    XOF256,
+    securityLevel: 128
+  }))();
+  var ml_dsa65 = /* @__PURE__ */ (() => getDilithium({
+    ...PARAMS[3],
+    CRH_BYTES: 64,
+    TR_BYTES: 64,
+    C_TILDE_BYTES: 48,
+    XOF128,
+    XOF256,
+    securityLevel: 192
+  }))();
+  var ml_dsa87 = /* @__PURE__ */ (() => getDilithium({
+    ...PARAMS[5],
+    CRH_BYTES: 64,
+    TR_BYTES: 64,
+    C_TILDE_BYTES: 64,
+    XOF128,
+    XOF256,
+    securityLevel: 256
+  }))();
+  return __toCommonJS(entry_exports);
+})();
+
 // Bundled from bitcore-mnemonic 11.3.7. Its MIT notice follows the script.
 const englishWords = (
   "abandon ability able about above absent absorb abstract absurd abuse access accident" +
@@ -3266,6 +4785,10 @@ let generatedSeed = null;
 // Account 0 of the generated phrase, for immediate use: { address, publicKey, privateKey }.
 let generatedAccount = null;
 let instantKeyRevealed = false;
+// ML-DSA keys of account 0 when the option is on: { level, index, publicKey, xi, secretKey }.
+let generatedPq = null;
+let instantPqSeedRevealed = false;
+let instantPqSecretRevealed = false;
 let revealed = false;
 let generating = false;
 let generation = 0;
@@ -3345,7 +4868,58 @@ function render() {
   for (const id of ["copy-instant-address", "copy-instant-public-key", "copy-instant-private-key"]) {
     document.getElementById(id).disabled = !showAccount || !canCopy;
   }
+  renderInstantPq(showAccount && generatedPq !== null && generatedPq.level === pqLevel());
   clearButton.disabled = !hasPhrase;
+}
+
+function renderInstantPq(show) {
+  document.getElementById("instant-pq").hidden = !show;
+  if (!show) {
+    instantPqSeedRevealed = false;
+    instantPqSecretRevealed = false;
+  }
+  if (show) setPqLabels("instant-pq-", generatedPq.level);
+  document.getElementById("instant-pq-public-key").textContent = show ? generatedPq.publicKey : "";
+  document.getElementById("instant-pq-seed").textContent = !show ? ""
+    : instantPqSeedRevealed ? bytesToHex(generatedPq.xi).toUpperCase() : "非表示";
+  const secretText = document.getElementById("instant-pq-secret-key");
+  secretText.textContent = !show ? ""
+    : instantPqSecretRevealed ? bytesToHex(generatedPq.secretKey).toUpperCase() : "非表示";
+  secretText.classList.toggle("pq-hex", show && instantPqSecretRevealed);
+  document.getElementById("toggle-instant-pq-seed").textContent = instantPqSeedRevealed ? "隠す" : "表示";
+  document.getElementById("toggle-instant-pq-secret-key").textContent = instantPqSecretRevealed ? "隠す" : "表示";
+  for (const id of ["toggle-instant-pq-seed", "toggle-instant-pq-secret-key"]) {
+    document.getElementById(id).disabled = !show;
+  }
+  for (const id of ["copy-instant-pq-public-key", "copy-instant-pq-seed", "copy-instant-pq-secret-key"]) {
+    document.getElementById(id).disabled = !show || !canCopy;
+  }
+}
+
+// Brings the ML-DSA keys of the generated phrase in line with the option (on/off, level).
+async function refreshGeneratedPq() {
+  const level = pqLevel();
+  if (generatedPq && generatedPq.level === level) {
+    render();
+    return;
+  }
+  wipeMlDsaAccount(generatedPq);
+  generatedPq = null;
+  render();
+  if (level === null || !generatedSeed) return;
+  const ticket = generation;
+  const seed = generatedSeed;
+  let account;
+  try {
+    account = await mlDsaAccount(seed, expectedIndex, level);
+    if (ticket !== generation || seed !== generatedSeed || level !== pqLevel() || generatedPq) return;
+    generatedPq = account;
+    render();
+  } catch {
+    if (ticket === generation) setStatus("ML-DSAの鍵を計算できませんでした。", true);
+  } finally {
+    if (account !== generatedPq) wipeMlDsaAccount(account);
+  }
 }
 
 async function generatePhrase() {
@@ -3361,6 +4935,7 @@ async function generatePhrase() {
   let result;
   let seed;
   let privateKey;
+  let pqAccount = null;
   try {
     crypto.getRandomValues(entropy);
     result = await entropyToMnemonic(entropy, list.words);
@@ -3371,6 +4946,11 @@ async function generatePhrase() {
     if (ticket !== generation) return;
     privateKey = await deriveSymbolPrivateKey(seed, expectedIndex);
     if (ticket !== generation) return;
+    const level = pqLevel();
+    if (level !== null) {
+      pqAccount = await mlDsaAccount(seed, expectedIndex, level);
+      if (ticket !== generation) return;
+    }
     // Replace any previous phrase and show the new one right away.
     phrase?.fill("");
     generatedSeed?.fill(0);
@@ -3379,7 +4959,11 @@ async function generatePhrase() {
     phraseList = list;
     generatedSeed = seed;
     generatedAccount = { address, publicKey, privateKey };
+    wipeMlDsaAccount(generatedPq);
+    generatedPq = pqAccount;
     instantKeyRevealed = false;
+    instantPqSeedRevealed = false;
+    instantPqSecretRevealed = false;
     setExpectedAddress(address);
     revealed = !document.hidden;
     setStatus(list.label + "で" + phrase.length + "語を生成しました。"
@@ -3393,9 +4977,12 @@ async function generatePhrase() {
     if (result !== phrase) result?.fill("");
     if (seed !== generatedSeed) seed?.fill(0);
     if (privateKey !== generatedAccount?.privateKey) privateKey?.fill(0);
+    if (pqAccount !== generatedPq) wipeMlDsaAccount(pqAccount);
     if (ticket === generation) {
       generating = false;
       render();
+      // The option may have changed while generating.
+      if (phrase && (generatedPq?.level ?? null) !== pqLevel()) refreshGeneratedPq();
       if (phrase && !document.hidden) (revealed ? generateButton : toggleButton).focus();
     }
   }
@@ -3414,9 +5001,13 @@ async function copyBackup(kind = "phrase") {
     seed: ["BIP39シード", () => bytesToHex(generatedSeed)],
     address: ["Symbolアドレス", () => generatedAccount.address],
     publicKey: ["公開鍵", () => generatedAccount.publicKey],
-    privateKey: ["秘密鍵", () => bytesToHex(generatedAccount.privateKey).toUpperCase()]
+    privateKey: ["秘密鍵", () => bytesToHex(generatedAccount.privateKey).toUpperCase()],
+    pqPublicKey: ["ML-DSA公開鍵", () => generatedPq.publicKey],
+    pqSeed: ["ML-DSA秘密鍵シード ξ", () => bytesToHex(generatedPq.xi).toUpperCase()],
+    pqSecretKey: ["ML-DSA展開後の秘密鍵", () => bytesToHex(generatedPq.secretKey).toUpperCase()]
   };
   const [label, read] = values[kind];
+  if (kind.startsWith("pq") && !generatedPq) return;
 
   const ticket = generation;
   try {
@@ -3440,6 +5031,8 @@ function clearPhrase() {
   generatedSeed = null;
   generatedAccount?.privateKey.fill(0);
   generatedAccount = null;
+  wipeMlDsaAccount(generatedPq);
+  generatedPq = null;
   revealed = false;
   setStatus(readyMessage);
   render();
@@ -3481,6 +5074,7 @@ const privateKeyText = field("private-key");
 const togglePrivateKeyButton = field("toggle-private-key");
 const copyPrivateKeyButton = field("copy-private-key");
 let privateKeyRevealed = false;
+const pqRevealed = { seed: false, secretKey: false };
 let expectedAddress = "";
 // Account derived in section 2 from the current input; its key is used by section 3.
 let derived = null;
@@ -3525,7 +5119,120 @@ function showDerived() {
   copyAddressButton.disabled = !derived || !canCopy;
   copyPublicKeyButton.disabled = !derived || !canCopy;
   hidePrivateKey();
+  showDerivedPq();
   renderKeySummary();
+}
+
+// Section 2 keeps only the ML-DSA public key; ξ and the expanded key are derived again on demand.
+function showDerivedPq() {
+  const pq = derived?.pq && derived.pq.level === pqLevel() ? derived.pq : null;
+  field("derived-pq").hidden = pqLevel() === null;
+  if (pqLevel() !== null) setPqLabels("pq-", pqLevel());
+  field("pq-path").textContent = pq ? "m/44'/4343'/" + derived.index + "'/0'/0'" : "";
+  field("pq-public-key").textContent = pq ? pq.publicKey : "—";
+  field("copy-pq-public-key").disabled = !pq || !canCopy;
+  hidePqSecrets();
+}
+
+function hidePqSecrets() {
+  const ready = Boolean(derived?.pq && derived.pq.level === pqLevel());
+  pqRevealed.seed = false;
+  pqRevealed.secretKey = false;
+  for (const [kind, id] of [["seed", "pq-seed"], ["secretKey", "pq-secret-key"]]) {
+    const text = field(id);
+    text.textContent = ready ? "非表示" : "—";
+    text.classList.remove("pq-hex");
+    field("toggle-" + id).textContent = "表示";
+    field("toggle-" + id).disabled = !ready;
+    field("copy-" + id).disabled = !ready || !canCopy;
+  }
+}
+
+// Recomputes the ML-DSA public key of the section 2 account after the option changes.
+async function refreshDerivedPq() {
+  if (!derived) {
+    showDerivedPq();
+    return;
+  }
+  const level = pqLevel();
+  if (level === null || derived.pq?.level === level) {
+    showDerivedPq();
+    return;
+  }
+  derived.pq = null;
+  showDerivedPq();
+  const ticket = verifyRevision;
+  const target = derived;
+  let seed;
+  let account;
+  try {
+    seed = await readBackupSeed(readRestoreValue());
+    if (ticket !== verifyRevision || level !== pqLevel()) return;
+    account = await mlDsaAccount(seed, target.index, level);
+    if (ticket !== verifyRevision || level !== pqLevel() || derived !== target) return;
+    target.pq = { level, publicKey: account.publicKey };
+    showDerivedPq();
+  } catch (error) {
+    if (ticket === verifyRevision) report("verify-status", error.message, "error");
+  } finally {
+    seed?.fill(0);
+    wipeMlDsaAccount(account);
+  }
+}
+
+// Derives ξ (kind "seed") or the expanded secret key (kind "secretKey") of the section 2 account again.
+async function readDerivedPqSecret(kind) {
+  const pq = derived?.pq;
+  if (!pq || pq.level !== pqLevel()) return null;
+  const ticket = verifyRevision;
+  const seed = await readBackupSeed(readRestoreValue());
+  let account;
+  try {
+    account = await mlDsaAccount(seed, derived.index, pq.level);
+    if (ticket !== verifyRevision || account.publicKey !== pq.publicKey) return null;
+    return bytesToHex(kind === "seed" ? account.xi : account.secretKey).toUpperCase();
+  } finally {
+    seed.fill(0);
+    wipeMlDsaAccount(account);
+  }
+}
+
+async function togglePqSecret(kind) {
+  const id = kind === "seed" ? "pq-seed" : "pq-secret-key";
+  const button = field("toggle-" + id);
+  if (pqRevealed[kind]) {
+    pqRevealed[kind] = false;
+    field(id).textContent = "非表示";
+    field(id).classList.remove("pq-hex");
+    button.textContent = "表示";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const hex = await readDerivedPqSecret(kind);
+    if (!hex || document.hidden) return;
+    pqRevealed[kind] = true;
+    field(id).textContent = hex;
+    field(id).classList.toggle("pq-hex", kind === "secretKey");
+    button.textContent = "隠す";
+  } catch (error) {
+    report("verify-status", error.message, "error");
+  } finally {
+    button.disabled = !(derived?.pq && derived.pq.level === pqLevel());
+  }
+}
+
+async function copyPqSecret(kind) {
+  if (!canCopy) return;
+  const label = kind === "seed" ? "ML-DSA秘密鍵シード ξ" : "ML-DSA展開後の秘密鍵";
+  try {
+    const hex = await readDerivedPqSecret(kind);
+    if (!hex) return;
+    await navigator.clipboard.writeText(hex);
+    report("verify-status", label + "をコピーしました。貼り付けが済んだら、クリップボードを別の内容で上書きしてください。", "ok");
+  } catch {
+    report("verify-status", label + "をコピーできませんでした。", "error");
+  }
 }
 
 function setKeySummary(node, address, note, self = false) {
@@ -3702,11 +5409,19 @@ async function readBackupSeed(input) {
   return mnemonicToSeed(await validateMnemonic(normalized));
 }
 
+function symbolPath(index) {
+  return [44, 4343, index, 0, 0];
+}
+
 async function deriveSymbolPrivateKey(seed, index) {
+  return deriveHardenedKey("ed25519 seed", seed, symbolPath(index));
+}
+
+// SLIP-10 style hardened-only derivation; returns the 32-byte IL of the last node.
+async function deriveHardenedKey(rootKey, seed, path) {
   let node;
   try {
-    node = await hmacSha512(textEncoder.encode("ed25519 seed"), seed);
-    const path = [44, 4343, index, 0, 0];
+    node = await hmacSha512(textEncoder.encode(rootKey), seed);
     const child = new Uint8Array(37);
     const indexView = new DataView(child.buffer);
     try {
@@ -3751,6 +5466,58 @@ async function accountDetails(seed, index) {
   } finally {
     privateKey.fill(0);
   }
+}
+
+// ML-DSA (FIPS 204) option. The Ed25519 keys above are unchanged; ML-DSA keys are added beside them.
+// The 32-byte key-generation seed ξ is this page's own derivation (no standard exists yet):
+// HMAC-SHA512 root key "ML-DSA-<level> seed", then the same hardened path as Symbol, m/44'/4343'/i'/0'/0'.
+const mlDsaLevels = {
+  44: { name: "ML-DSA-44", scheme: mlDsaLib.ml_dsa44 },
+  65: { name: "ML-DSA-65", scheme: mlDsaLib.ml_dsa65 },
+  87: { name: "ML-DSA-87", scheme: mlDsaLib.ml_dsa87 }
+};
+const pqEnabledInput = document.getElementById("pq-enabled");
+const pqLevelSelect = document.getElementById("pq-level");
+
+// The selected ML-DSA level (44, 65 or 87), or null when the option is off.
+function pqLevel() {
+  return pqEnabledInput.checked && mlDsaLevels[pqLevelSelect.value] ? Number(pqLevelSelect.value) : null;
+}
+
+function formatBytes(count) {
+  return count.toLocaleString("en-US") + "バイト";
+}
+
+async function deriveMlDsaSeed(seed, index, level) {
+  return deriveHardenedKey("ML-DSA-" + level + " seed", seed, symbolPath(index));
+}
+
+// Returns { publicKey, secretKey } as bytes; the caller wipes secretKey.
+function mlDsaKeyPair(xi, level) {
+  return mlDsaLevels[level].scheme.keygen(xi);
+}
+
+async function mlDsaAccount(seed, index, level) {
+  const xi = await deriveMlDsaSeed(seed, index, level);
+  try {
+    const { publicKey, secretKey } = mlDsaKeyPair(xi, level);
+    return { level, index, publicKey: bytesToHex(publicKey).toUpperCase(), xi, secretKey };
+  } catch (error) {
+    xi.fill(0);
+    throw error;
+  }
+}
+
+function wipeMlDsaAccount(account) {
+  account?.xi.fill(0);
+  account?.secretKey.fill(0);
+}
+
+function setPqLabels(prefix, level) {
+  const { scheme, name } = mlDsaLevels[level];
+  document.getElementById(prefix + "name").textContent = name;
+  document.getElementById(prefix + "public-size").textContent = formatBytes(scheme.lengths.publicKey);
+  document.getElementById(prefix + "secret-size").textContent = formatBytes(scheme.lengths.secretKey) + "・ξ から復元できます";
 }
 
 async function processMessage(privateKey, peerPublicKey, input, decrypt) {
@@ -3836,18 +5603,27 @@ async function deriveAccount() {
   verifyButton.disabled = true;
   report("verify-status", "計算しています…");
   let seed;
+  let pqAccount;
   try {
     seed = await readBackupSeed(readRestoreValue());
     if (ticket !== verifyRevision) return;
     const { address, publicKey } = await accountDetails(seed, index);
     if (ticket !== verifyRevision) return;
-    derived = { index, address, publicKey };
+    const level = pqLevel();
+    if (level !== null) {
+      pqAccount = await mlDsaAccount(seed, index, level);
+      if (ticket !== verifyRevision) return;
+    }
+    derived = { index, address, publicKey, pq: pqAccount ? { level, publicKey: pqAccount.publicKey } : null };
     showDerived();
     reportComparison();
+    // The option may have changed while computing.
+    if ((derived.pq?.level ?? null) !== pqLevel()) refreshDerivedPq();
   } catch (error) {
     if (ticket === verifyRevision) report("verify-status", error.message, "error");
   } finally {
     seed?.fill(0);
+    wipeMlDsaAccount(pqAccount);
     if (ticket === verifyRevision) updateVerifyButton();
   }
 }
@@ -4287,6 +6063,29 @@ copyAddressButton.addEventListener("click", () => copyAccountValue(derived?.addr
 copyPublicKeyButton.addEventListener("click", () => copyAccountValue(derived?.publicKey, "公開鍵"));
 togglePrivateKeyButton.addEventListener("click", togglePrivateKey);
 copyPrivateKeyButton.addEventListener("click", copyPrivateKey);
+field("copy-pq-public-key").addEventListener("click", () => copyAccountValue(derived?.pq?.publicKey, "ML-DSA公開鍵"));
+field("toggle-pq-seed").addEventListener("click", () => togglePqSecret("seed"));
+field("copy-pq-seed").addEventListener("click", () => copyPqSecret("seed"));
+field("toggle-pq-secret-key").addEventListener("click", () => togglePqSecret("secretKey"));
+field("copy-pq-secret-key").addEventListener("click", () => copyPqSecret("secretKey"));
+
+function renderPqOption() {
+  const level = pqLevel();
+  pqLevelSelect.disabled = !pqEnabledInput.checked;
+  field("pq-details").hidden = level === null;
+  for (const row of document.querySelectorAll(".pq-table tbody tr")) {
+    row.dataset.selected = String(Number(row.dataset.level) === level);
+  }
+}
+
+for (const input of [pqEnabledInput, pqLevelSelect]) {
+  input.addEventListener("change", () => {
+    renderPqOption();
+    refreshGeneratedPq();
+    refreshDerivedPq();
+  });
+}
+renderPqOption();
 field("forget").addEventListener("click", () => {
   setExpectedAddress("");
   render();
@@ -4336,6 +6135,17 @@ document.getElementById("toggle-instant-private-key").addEventListener("click", 
   render();
 });
 document.getElementById("copy-instant-private-key").addEventListener("click", () => copyBackup("privateKey"));
+document.getElementById("copy-instant-pq-public-key").addEventListener("click", () => copyBackup("pqPublicKey"));
+document.getElementById("copy-instant-pq-seed").addEventListener("click", () => copyBackup("pqSeed"));
+document.getElementById("copy-instant-pq-secret-key").addEventListener("click", () => copyBackup("pqSecretKey"));
+document.getElementById("toggle-instant-pq-seed").addEventListener("click", () => {
+  instantPqSeedRevealed = !instantPqSeedRevealed;
+  render();
+});
+document.getElementById("toggle-instant-pq-secret-key").addEventListener("click", () => {
+  instantPqSecretRevealed = !instantPqSecretRevealed;
+  render();
+});
 clearButton.addEventListener("click", () => {
   clearPhrase();
   setStatus(expectedAddress ? "表示用フレーズとシードを消去しました。照合用アドレスは保持されています。" : "表示用フレーズとシードを消去しました。");
@@ -4344,8 +6154,11 @@ clearButton.addEventListener("click", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && revealed) setRevealed(false);
   if (document.hidden && privateKeyRevealed) hidePrivateKey();
-  if (document.hidden && instantKeyRevealed) {
+  if (document.hidden && (pqRevealed.seed || pqRevealed.secretKey)) hidePqSecrets();
+  if (document.hidden && (instantKeyRevealed || instantPqSeedRevealed || instantPqSecretRevealed)) {
     instantKeyRevealed = false;
+    instantPqSeedRevealed = false;
+    instantPqSecretRevealed = false;
     render();
   }
 });
@@ -4400,6 +6213,29 @@ SOFTWARE.
 The MIT License (MIT)
 
 Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the “Software”), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+-->
+<!-- @noble/post-quantum 0.7.1 (also covers the bundled @noble/hashes 2.4.0, same author and license)
+The MIT License (MIT)
+
+Copyright (c) 2024 Paul Miller (https://paulmillr.com)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the “Software”), to deal
