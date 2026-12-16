@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <!-- Update the SHA-256 CSP hash when editing an inline block. Hash the
      UTF-8 text between the tags after normalizing line endings to LF. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-e4IwKgWBJgL9xFfOhgg8mlgolLzs44h+NRShWEx+/E4='; style-src 'sha256-Jui7P05UaF1O8yqTEWKvb9gLIM0syr3Umxkcl9LmK3k='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4zRihPE+6Cqi9KQ9deUBnhG2hjZe+EIlIFjqh6BBaHY='; style-src 'sha256-A0mwXEBvkd9hvStRExQ1eq9VIWYvtg3WmFRPpPlZEhU='; base-uri 'none'; form-action 'none'">
 <title>BIP39 ニーモニック生成</title>
 <style>
 :root {
@@ -307,6 +307,10 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
 .recovery-controls { display: flex; gap: 8px 12px; align-items: end; flex-wrap: wrap; }
 .recovery-candidates:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 5px; max-height: 15rem; overflow: auto; margin: 8px 0 0; padding: 4px; list-style: none; }
 .recovery-candidates button { width: 100%; min-height: 36px; padding: 4px 6px; font-size: .85rem; }
+.site-actions { margin-top: 12px; }
+#site-result[hidden], #site-key-field[hidden] { display: none; }
+.backup-copy-fallback { margin-top: 12px; }
+.backup-copy-fallback label { font-size: .88rem; font-weight: 650; }
 </style>
 </head>
 <body>
@@ -382,6 +386,10 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
       </div>
       <p id="status" class="status" role="status">単語リストと単語数を選び、フレーズを生成してください。</p>
       <ol id="words" class="words" role="list" aria-labelledby="result-title" aria-hidden="true"></ol>
+      <div id="backup-copy-fallback" class="backup-copy-fallback" hidden>
+        <label id="backup-copy-label" for="backup-copy-value">手動コピー用</label>
+        <textarea id="backup-copy-value" rows="3" class="mono" readonly spellcheck="false" autocomplete="off" aria-describedby="status"></textarea>
+      </div>
       <div class="seed-output" id="seed-output" hidden>
         <div class="result-header">
           <h3>BIP39シード（64バイト・16進数）</h3>
@@ -507,6 +515,39 @@ button.small { flex: none; min-height: 30px; padding: 3px 11px; font-size: .8rem
     <textarea id="cipher-output" rows="3" readonly spellcheck="false" autocomplete="off"></textarea>
     <div id="file-result" hidden><a id="cipher-file-download" download></a></div>
     <p id="cipher-status" class="status" role="status"></p>
+  </section>
+  <section class="workspace extra" aria-labelledby="site-title">
+    <h2 id="site-title">4. ドメイン別のSymbol秘密鍵とパスワード</h2>
+    <div class="fields">
+      <div class="control">
+        <label for="site-domain">ドメイン名</label>
+        <input id="site-domain" type="text" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="control">
+        <label for="site-key-source">鍵の入力元</label>
+        <select id="site-key-source">
+          <option value="backup">2に入力した復元フレーズ・シード</option>
+          <option value="private">サイト用のSymbol秘密鍵</option>
+        </select>
+      </div>
+    </div>
+    <div id="site-key-field" class="control" hidden>
+      <label for="site-key">サイト用のSymbol秘密鍵（16進数64桁）</label>
+      <input id="site-key" type="password" maxlength="64" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="actions site-actions">
+      <button type="button" id="site-generate" class="primary" disabled>生成する</button>
+      <button type="button" id="site-clear">入力と結果を消去</button>
+    </div>
+    <dl class="metadata" id="site-result" hidden>
+      <dt>正規化したドメイン名</dt><dd id="site-host" class="mono"></dd>
+      <dt>ドメインから計算した導出パス</dt><dd id="site-path" class="mono"></dd>
+      <dt>Symbol秘密鍵</dt>
+      <dd><span id="site-private-output" class="mono"></span><button type="button" class="small" id="site-toggle-private">表示</button><button type="button" class="small" id="site-copy-private">コピー</button></dd>
+      <dt>パスワード（16文字）</dt>
+      <dd><span id="site-password-output" class="mono"></span><button type="button" class="small" id="site-toggle-password">表示</button><button type="button" class="small" id="site-copy-password">コピー</button></dd>
+    </dl>
+    <p id="site-status" class="status" role="status"></p>
   </section>
   <p class="note">導出先はメインネットです。BIP39パスフレーズは空で計算します。ML-DSAの鍵（オプション）はこのページ独自の導出方式で、ほかのウォレットやツールとは互換性がありません。生成したアドレスはこのページを開いている間だけ保持します。<br>復元フレーズとシードはどちらも秘密情報です。第三者と共有しないでください。コピーした内容は端末のクリップボード履歴や同期先に残る場合があります。</p>
 </main>
@@ -4788,6 +4829,10 @@ const generateButton = document.getElementById("generate");
 const toggleButton = document.getElementById("toggle");
 const copyButton = document.getElementById("copy");
 const copySeedButton = document.getElementById("copy-seed");
+const backupCopyFallback = document.getElementById("backup-copy-fallback");
+const backupCopyLabel = document.getElementById("backup-copy-label");
+const backupCopyValue = document.getElementById("backup-copy-value");
+let backupCopyRevision = 0;
 const seedOutput = document.getElementById("seed-output");
 const seedHex = document.getElementById("seed-hex");
 const clearButton = document.getElementById("clear");
@@ -4871,9 +4916,9 @@ function render() {
   generateButton.textContent = hasPhrase ? "再生成" : "フレーズを生成";
   toggleButton.disabled = !hasPhrase;
   toggleButton.textContent = showWords ? "隠す" : "表示";
-  copyButton.disabled = !showWords || !canCopy;
+  copyButton.disabled = !showWords || generating;
   const showSeed = showWords && generatedSeed !== null;
-  copySeedButton.disabled = !showSeed || !canCopy;
+  copySeedButton.disabled = !showSeed || generating;
   seedOutput.hidden = !showSeed;
   seedHex.textContent = showSeed ? bytesToHex(generatedSeed) : "";
   const showAccount = showSeed && generatedAccount !== null;
@@ -4949,6 +4994,7 @@ async function generatePhrase() {
   const entropy = new Uint8Array(Number(lengthSelect.value));
   const list = wordLists[wordListSelect.value] || wordLists.en;
   generating = true;
+  clearBackupCopyFallback();
   setStatus("生成しています…");
   render();
 
@@ -5010,12 +5056,22 @@ async function generatePhrase() {
 
 function setRevealed(value) {
   revealed = value;
+  if (!value) clearBackupCopyFallback();
   setStatus(value ? "フレーズとシードを表示中です。" : "フレーズとシードを隠しました。");
   render();
 }
 
+function clearBackupCopyFallback() {
+  backupCopyRevision++;
+  backupCopyValue.value = "";
+  backupCopyFallback.hidden = true;
+}
+
 async function copyBackup(kind = "phrase") {
-  if (!revealed || !phrase || !canCopy) return;
+  const hasFallback = kind === "phrase" || kind === "seed";
+  if (!revealed || !phrase || generating || (!hasFallback && !canCopy)) return;
+  if (kind === "seed" && !generatedSeed) return;
+  clearBackupCopyFallback();
   const values = {
     phrase: ["復元フレーズ", () => phrase.join(" ")],
     seed: ["BIP39シード", () => bytesToHex(generatedSeed)],
@@ -5029,20 +5085,45 @@ async function copyBackup(kind = "phrase") {
   const [label, read] = values[kind];
   if (kind.startsWith("pq") && !generatedPq) return;
 
-  const ticket = generation;
+  const ticket = backupCopyRevision;
+  const value = read();
   try {
-    await navigator.clipboard.writeText(read());
-    if (ticket === generation && revealed) {
+    await navigator.clipboard.writeText(value);
+    if (ticket === backupCopyRevision && revealed) {
       setStatus(label + "をクリップボードにコピーしました。");
     }
+    return;
   } catch {
-    if (ticket === generation && revealed) {
-      setStatus("コピーできませんでした。表示中の値を選択してコピーしてください。", true);
-    }
+    if (ticket !== backupCopyRevision || !revealed) return;
   }
+
+  if (!hasFallback) {
+    setStatus("コピーできませんでした。表示中の値を選択してコピーしてください。", true);
+    return;
+  }
+
+  backupCopyLabel.textContent = label + "（手動コピー用）";
+  backupCopyValue.value = value;
+  backupCopyFallback.hidden = false;
+  const previousFocus = document.activeElement;
+  backupCopyValue.focus();
+  backupCopyValue.select();
+  // Some local and embedded pages permit selection-based copy even when Clipboard API writes fail.
+  try {
+    if (document.execCommand?.("copy")) {
+      clearBackupCopyFallback();
+      previousFocus?.focus();
+      setStatus(label + "をクリップボードにコピーしました。");
+      return;
+    }
+  } catch {
+    // Leave the exact value selected for the user's native copy command.
+  }
+  setStatus("ブラウザが自動コピーを許可しませんでした。下の選択範囲を Ctrl+C（Macは ⌘C）でコピーしてください。", true);
 }
 
 function clearPhrase() {
+  clearBackupCopyFallback();
   generation++;
   generating = false;
   phrase?.fill("");
@@ -6074,6 +6155,7 @@ function renderRestoreTags() {
 }
 
 function syncRestoreEditor(open = true) {
+  if (siteKeySource.value === "backup") resetSiteResult();
   renderRestoreTags();
   updateRecoveryPositions();
   renderRestoreSuggestions(open && document.activeElement === restore);
@@ -6315,6 +6397,186 @@ document.addEventListener("visibilitychange", () => {
     render();
   }
 });
+
+const siteDomainInput = field("site-domain");
+const siteKeySource = field("site-key-source");
+const siteKeyInput = field("site-key");
+const siteGenerateButton = field("site-generate");
+const siteResultPanel = field("site-result");
+const sitePasswordLength = 16;
+const sitePasswordSymbols = "!@#$%^&*";
+const sitePasswordAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" + sitePasswordSymbols;
+let siteResult = null;
+let siteRevision = 0;
+
+function normalizeSiteDomain(input) {
+  const value = input.trim();
+  const message = "example.com のようなドメイン名を入力してください。";
+  if (!value || /[\s:/\\?#@%\u0000-\u001f]/u.test(value)) throw new Error(message);
+
+  let host;
+  try {
+    // URL's hostname conversion gives Unicode and Punycode names the same canonical form.
+    host = new URL("https://" + value).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    throw new Error(message);
+  }
+
+  const labels = host.split(".");
+  if (host.length > 253 || /^\d+$/.test(labels.at(-1))
+      || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    throw new Error(message);
+  }
+  return host;
+}
+
+async function deriveSiteIndex(domain) {
+  const hash = await crypto.subtle.digest("SHA-256", textEncoder.encode(domain));
+  return new DataView(hash).getUint32(0, false) & maxAccountIndex;
+}
+
+async function deriveSitePassword(privateKey, domain) {
+  const key = await crypto.subtle.importKey("raw", privateKey, "HKDF", false, ["deriveBits"]);
+  const params = {
+    name: "HKDF",
+    hash: "SHA-256",
+    salt: new Uint8Array(32),
+    info: textEncoder.encode(domain)
+  };
+  const alphabetSize = sitePasswordAlphabet.length;
+  const limit = 256 - 256 % alphabetSize;
+
+  // HKDF expansions of different lengths share the same prefix. Grow the stream if more bytes are needed.
+  let consumed = 0;
+  let candidate = "";
+  for (let length = 128; length <= 4096; length *= 2) {
+    const bytes = new Uint8Array(await crypto.subtle.deriveBits(params, key, length * 8));
+    try {
+      for (; consumed < bytes.length; consumed++) {
+        const byte = bytes[consumed];
+        if (byte >= limit) continue;
+        candidate += sitePasswordAlphabet[byte % alphabetSize];
+        if (candidate.length < sitePasswordLength) continue;
+        if (/[A-Z]/.test(candidate) && /[a-z]/.test(candidate) && /[0-9]/.test(candidate)
+            && [...candidate].some(character => sitePasswordSymbols.includes(character))) {
+          return candidate;
+        }
+        candidate = "";
+      }
+    } finally {
+      bytes.fill(0);
+    }
+  }
+  throw new Error("パスワードを生成できませんでした。");
+}
+
+function hideSiteSecrets() {
+  for (const kind of ["private", "password"]) {
+    field("site-" + kind + "-output").textContent = "非表示";
+    field("site-toggle-" + kind).textContent = "表示";
+  }
+}
+
+function resetSiteResult() {
+  siteRevision++;
+  siteResult?.privateKey.fill(0);
+  siteResult = null;
+  hideSiteSecrets();
+  siteResultPanel.hidden = true;
+  field("site-host").textContent = "";
+  field("site-path").textContent = "";
+  siteGenerateButton.disabled = !canGenerate;
+  report("site-status", "");
+}
+
+async function generateSiteCredentials() {
+  if (siteGenerateButton.disabled) return;
+  resetSiteResult();
+  const ticket = siteRevision;
+  siteGenerateButton.disabled = true;
+  report("site-status", "計算しています…");
+  let seed;
+  let privateKey;
+  try {
+    const domain = normalizeSiteDomain(siteDomainInput.value);
+    const fromBackup = siteKeySource.value === "backup";
+    const index = await deriveSiteIndex(domain);
+    if (ticket !== siteRevision) return;
+    if (fromBackup) {
+      const backup = readRestoreValue();
+      if (!backup) throw new Error("2の欄に復元フレーズまたはシードを入力してください。");
+      seed = await readBackupSeed(backup);
+      if (ticket !== siteRevision) return;
+      privateKey = await deriveSymbolPrivateKey(seed, index);
+    } else {
+      privateKey = hexToBytes(readKey(siteKeyInput.value, "サイト用のSymbol秘密鍵"));
+    }
+    if (ticket !== siteRevision) return;
+    const password = await deriveSitePassword(privateKey, domain);
+    if (ticket !== siteRevision) return;
+    siteResult = { privateKey, password };
+    field("site-host").textContent = domain;
+    field("site-path").textContent = "m/" + symbolPath(index).map(part => part + "'").join("/");
+    siteResultPanel.hidden = false;
+    report("site-status", "生成しました。", "ok");
+  } catch (error) {
+    if (ticket === siteRevision) report("site-status", error.message, "error");
+  } finally {
+    seed?.fill(0);
+    if (privateKey !== siteResult?.privateKey) privateKey?.fill(0);
+    if (ticket === siteRevision) siteGenerateButton.disabled = false;
+  }
+}
+
+siteKeySource.addEventListener("change", () => {
+  siteKeyInput.value = "";
+  field("site-key-field").hidden = siteKeySource.value !== "private";
+  resetSiteResult();
+});
+for (const input of [siteDomainInput, siteKeyInput]) {
+  input.addEventListener("input", resetSiteResult);
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) generateSiteCredentials();
+  });
+}
+siteGenerateButton.addEventListener("click", generateSiteCredentials);
+field("site-clear").addEventListener("click", () => {
+  siteDomainInput.value = "";
+  siteKeyInput.value = "";
+  resetSiteResult();
+  siteDomainInput.focus();
+});
+for (const [kind, label] of [["private", "秘密鍵"], ["password", "パスワード"]]) {
+  const toggleButton = field("site-toggle-" + kind);
+  const output = field("site-" + kind + "-output");
+  const readValue = () => kind === "private" ? bytesToHex(siteResult.privateKey).toUpperCase() : siteResult.password;
+  toggleButton.addEventListener("click", () => {
+    if (!siteResult) return;
+    const show = toggleButton.textContent === "表示";
+    output.textContent = show ? readValue() : "非表示";
+    toggleButton.textContent = show ? "隠す" : "表示";
+  });
+  const copyButton = field("site-copy-" + kind);
+  copyButton.disabled = !canCopy;
+  copyButton.addEventListener("click", async () => {
+    if (!siteResult || !canCopy) return;
+    const ticket = siteRevision;
+    try {
+      await navigator.clipboard.writeText(readValue());
+      if (ticket === siteRevision) report("site-status", label + "をコピーしました。", "ok");
+    } catch {
+      if (ticket === siteRevision) report("site-status", "コピーできませんでした。", "error");
+    }
+  });
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hideSiteSecrets();
+});
+window.addEventListener("pagehide", () => {
+  siteKeyInput.value = "";
+  resetSiteResult();
+});
+resetSiteResult();
 
 function showNetworkState() {
   const banner = field("network");
