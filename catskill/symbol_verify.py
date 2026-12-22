@@ -1,7 +1,7 @@
 """symbol_verify.py - 提示された Symbol のトランザクション／アカウントを、提示者を信じずに検証する。
 依存: Python 3.9+ と cryptography（Ed25519 検証のみ）。秘密鍵は扱わない。
 チェーンに書くのは `replay --announce` を明示したときだけ。それ以外は読み取り専用。"""
-import argparse, base64, hashlib, json, math, os, random, re, struct, sys, threading, time, unicodedata, itertools, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, base64, hashlib, json, os, random, re, struct, sys, threading, time, unicodedata, itertools, tempfile, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -106,6 +106,8 @@ class Report:
     def add(self, ok, name, detail=""):
         self.rows.append(({True: "PASS", False: "FAIL", None: "UNKNOWN"}[ok], name, str(detail))); return ok
     def info(self, name, detail): self.rows.append(("INFO", name, str(detail)))
+    def pending(self, name, detail): self.rows.append(("PENDING", name, str(detail)))      # ブロックに入ったが、4承認に届いていない → CONFIRMED
+    def ready(self, name, detail): self.rows.append(("READY", name, str(detail)))          # まだブロックにないが、成立する取引が手元にある → REPLAYABLE
     def until(self, name, end, margin=0, clock=False, late=False):
         """期限を控える。end: 高さ（clock なら time.monotonic の秒）。最後に確定した高さと時刻で、余裕 margin を判定し直す。
         late: 過ぎていたときの判定。False=FAIL / None=UNKNOWN（控えるだけの save のように、期限切れが失敗ではないとき）"""
@@ -123,11 +125,11 @@ class Report:
     @property
     def verdict(self):
         s = {r[0] for r in self.rows}
-        return "REJECT" if "FAIL" in s else "INCONCLUSIVE" if "UNKNOWN" in s or "PASS" not in s else "ACCEPT"
+        return "REJECT" if "FAIL" in s else "INCONCLUSIVE" if "UNKNOWN" in s or "PASS" not in s else "REPLAYABLE" if "READY" in s else "CONFIRMED" if "PENDING" in s else "ACCEPT"
     def dump(self):
         for st, n, d in self.rows: print(f"[{st:7}] {clean(n)}" + (f": {clean(d)}" if d else ""))
         print("VERDICT:", self.verdict)
-        return {"ACCEPT": 0, "REJECT": 1, "INCONCLUSIVE": 2}[self.verdict]
+        return {"ACCEPT": 0, "REJECT": 1, "INCONCLUSIVE": 2, "CONFIRMED": 3, "REPLAYABLE": 4}[self.verdict]
 
 class NotFound(Exception): pass
 
@@ -301,22 +303,14 @@ def finalized_by(nodes, height):
     """指定高さを最終化済みと申告する運営者の数。"""
     return sum(n["fin"] >= height for n in nodes)
 
-def is_final(nodes, height):
-    """必要数の運営者と、すべての必須ノードが最終化済みと申告しているか。"""
-    return finalized_by(nodes, height) >= QUORUM and all(n["fin"] >= height for n in nodes if n.get("req"))
+DEPTH = 4            # 事実上の確定とみなす承認数（そのブロックを含む）。実測では、2つの監視プロセスの両方が経験した巻き戻りは最大3ブロック
 
-def check_final(nodes, height, net, r):
-    """最終化はノードの申告。せめて、申告された最終化ブロックが、一致を確認したチェーン上にあるかを照合する。"""
-    late = [n["url"] for n in nodes if n.get("req") and n["fin"] < height]; ok = is_final(nodes, height)
-    if ok:
-        claim = [n for n in nodes if n["fin"] >= height]
-        tips = {f: agree_block(nodes, f, net, r, "最終化されたと申告されたブロック") for f in sorted({n["fin"] for n in claim})}
-        good = [n for n in claim if tips[n["fin"]] and hx(tips[n["fin"]]["hash"]) == n["fin_hash"]]
-        ok = len(good) == len(claim)
-    r.add(True if ok else None, "最終化済み", f"高さ {height} 以上を最終化と申告: {finalized_by(nodes, height)} 運営者"
-          + (f"。必須ノード {', '.join(late)} は未最終化" if late else "")
-          + ("。申告されたハッシュがチェーンと一致しない" if is_final(nodes, height) and not ok else ""))
-    return ok
+def check_depth(nodes, height, r, need=DEPTH, soft=False):
+    """一致を確認したブロックの上に、必要な数だけ積まれているか。使う全ノードのうち、最も低い高さで数える。
+    最終化は数日遅れることがあるので、判定には使わない。soft: 足りないときに UNKNOWN ではなく PENDING（CONFIRMED）とする。"""
+    n = max(min(x["height"] for x in nodes) - height + 1, 1); wait = f"。あと約 {(need - n) / 2:.1f} 分" if n < need else ""
+    if n < need and soft: r.pending("承認数", f"{n}（必要 {need}）{wait}"); return False
+    return r.add(True if n >= need else None, "承認数", f"{n}（必要 {need}）{wait}")
 
 # ---- マークル木（ブロック内のトランザクション）----
 def merkle_root(leaves):
@@ -1036,7 +1030,8 @@ def check_structure(t, net, r):
 def check_expect(t, net, r, to=None, amount=None, mosaic=None, sender=None, message=None, optional=False):
     """入金の確認。指定額「以上」が届くかだけを見る。支出の承認は check_spend。amount は最小単位の整数。"""
     mosaic = net["xym"] if mosaic is None else mosaic
-    got = 0
+    if isinstance(message, str): message = message.encode()
+    got, written = 0, False
     for x in t["inner"]:
         frm = address_of(x["pub"], net["id"])
         if x["type"] != TRANSFER:
@@ -1047,26 +1042,21 @@ def check_expect(t, net, r, to=None, amount=None, mosaic=None, sender=None, mess
                + (f" message={x['message'][1:].decode('utf-8', 'replace')!r}" if x["message"][:1] == b"\0" else ""))
         if alias and to: r.add(None, "宛先が namespace alias", "リンク先を確認できていない")
         if to and x["to"] == to and frm != to and (sender is None or frm == sender) \
-                and (message is None or x["message"] == b"\0" + message.encode()):
+                and (message is None or x["message"] == b"\0" + message):
             got += sum(a for m, a in x["mosaics"] if mosaic_id(m, net) == mosaic)
-    if to and amount is not None:
+        if amount is None and sender and message is not None and frm == sender and to in (None, x["to"]) and x["message"] == b"\0" + message: written = True
+    if amount is None and sender and message is not None:
+        r.add(written, "期待するメッセージ", f"{show(sender)} が書いた {len(message)} byte" + (f"（宛先 {show(to)}）" if to else "") + (" と全 byte が一致。内容が真実かは対象外" if written else " と一致する送信がない"))
+    elif to and amount is not None:
         r.add(got >= amount > 0, "期待する入金", f"{show(to)} への mosaic {mosaic:016X} = {got}（必要 {amount}）")
     elif optional and not to and amount is None: r.info("期待する入金", "未指定。見返りの入金があるなら --to と --amount で照合する")
     else: r.add(None, "期待する入金", "--to と --amount が未指定。何の支払いかは判定できない")
 
 # ---- 再アナウンス（リプレイ）できるか ----
-BLOCK_TX_LIMIT, CACHE_MAX, BOOST_FEE = 6000, 20_000_000, 10_000_000   # catapult 既定値（後2者はノードごとに変更可）
+BLOCK_TX_LIMIT = 6000        # 1ブロックの上限（catapult 既定値）。未承認がこれを超えると選別が働く
 
 def node_time(nodes):
     return int(get(nodes[0]["url"], "/node/time")["communicationTimestamps"]["receiveTimestamp"])
-
-def cache_survival(size, max_fee):
-    """混雑時の選別で落ち始めるキャッシュ使用率（0〜1）。署名者の重要度は0とみなす安全側の概算。"""
-    boost = min(max_fee, BOOST_FEE) / BOOST_FEE / 100
-    for pct in range(100):
-        x = pct / 100
-        if size >= math.exp(-3 * x) * boost * 100 * CACHE_MAX * (1 - x): return x
-    return 1.0
 
 RESIGN = "署名し直しはまだ頼まない。元の取引も承認されると二重払いになる（頼んでよいかは、期限切れの後に resign で判定する）"
 
@@ -1075,10 +1065,8 @@ def deadline_clock(nodes, t):
     start = time.monotonic(); now = node_time(nodes)
     return now, start + (t["deadline"] - now) / 1000
 
-def check_replayable(nodes, t, left, r, pending=0, late=False):
-    """最終化までに消えても入れ直せる余裕と、キャッシュに残れる手数料があるか。"""
-    lag = max(((n["height"] - n["fin"]) * 30 for n in nodes if "height" in n), default=0)
-    need = max(3600, 2 * lag)           # 最終化を待ち、失敗に気づき、入れ直して再び承認されるまで
+def check_replayable(nodes, t, left, r, pending=0, late=False, need=600):
+    """4承認が付くまでに消えても、気づいて入れ直せる時間と、受け付けられる手数料があるか。"""
     r.until("リプレイの時間的余裕", time.monotonic() + left, need, clock=True, late=late)
     r.add(True if left >= need else None, "リプレイの時間的余裕", f"残り {left / 60:.0f} 分 / 必要 {need / 60:.0f} 分")
     size = t["size"] + COSIG_SIZE * pending; mult = t["fee"] / size         # 手数料は、連署を含む最終サイズで決まる
@@ -1088,12 +1076,10 @@ def check_replayable(nodes, t, left, r, pending=0, late=False):
         except Exception: return None
     with ThreadPoolExecutor(8) as ex: got = [f for f in ex.map(fees, nodes) if f]
     if not got: r.add(None, "手数料", "ノードの手数料設定を取得できない"); return
-    low, med = max(f["minFeeMultiplier"] for f in got), max(f["medianFeeMultiplier"] for f in got)
-    if t["fee"] < low * size:
-        r.add(None, "手数料", f"倍率 {mult:.0f} が、選んだノードの求める最低（最大 {low}）未満。そのノードではエラーも残さず捨てられる{grown}")
-    else: r.add(True if mult >= med else None, "手数料", f"倍率 {mult:.0f} / 最近の中央値 {med} / 最低 {low}{grown}")
-    keep = cache_survival(size, t["fee"])
-    r.add(True if keep >= 0.8 else None, "キャッシュに残る見込み", f"混雑時、使用率 {keep:.0%} 前後から拒否されうる（{size} byte）")
+    takes = [f for f in got if t["fee"] >= f["minFeeMultiplier"] * size]; med = max(f["medianFeeMultiplier"] for f in got)      # 1台でも受け付ければ入れられる
+    low = min(f["minFeeMultiplier"] for f in got)
+    if not takes: r.add(None, "手数料", f"倍率 {mult:.0f} が、選んだどのノードの最低（{low} 以上）にも届かない。エラーも残さず捨てられる{grown}")
+    else: r.add(True, "手数料", f"倍率 {mult:.0f} / 最近の中央値 {med}。選んだ {len(got)} 台中 {len(takes)} 台が受け付ける{grown}" + ("。混雑すると後回しになる" if mult < med else ""))
     try:
         busy = bool(get(nodes[0]["url"], f"/transactions/unconfirmed?pageSize=100&pageNumber={BLOCK_TX_LIMIT // 100}")["data"])
         r.add(None if busy else True, "現在の混雑", "未承認が約6000件以上。選別が働いている" if busy else "選別の閾値（6000件）未満")
@@ -1172,10 +1158,25 @@ def look_up(nodes, txhash):
         except Exception as e: return e
     with ThreadPoolExecutor(8) as ex: return list(ex.map(look, nodes))
 
-def cmd_tx(net, nodes, txhash, expect, r):
+def find_pending(nodes, txhash):
+    """未承認か連署待ちの取引を、payload に戻して返す。なければ None。"""
+    for n in nodes:
+        for group in ("unconfirmed", "partial"):
+            try: return rebuild(find(n["url"], f"/transactions/{group}/{txhash}", txhash)["transaction"])
+            except Exception: pass
+    return None
+
+def cmd_tx(net, nodes, txhash, expect, r, depth=None, folder=None):
     """「送金済み」と提示されたトランザクションハッシュを検証する。"""
     res = look_up(nodes, txhash)
     if not any(isinstance(d, dict) for d in res):
+        p = find_pending(nodes, txhash)
+        if p is not None:               # 未承認。中身と成立条件を payload と同じ手順で調べ、そろえば REPLAYABLE
+            r.info("状態", "未承認（まだブロックに入っていない）")
+            try: same = parse_tx(p, net)["hash"] == unhex(txhash)
+            except (ValueError, IndexError, struct.error): same = False
+            if r.add(True if same else None, "取得した内容のハッシュ = 提示されたハッシュ"): cmd_payload(net, nodes, p, None, expect, r, folder=folder)
+            return
         missing = sum(d is None for d in res); st = "不明"
         for n in nodes:
             try: s = get(n["url"], f"/transactionStatus/{txhash}"); st = f"{s['group']} {s['code']}"; break
@@ -1184,17 +1185,17 @@ def cmd_tx(net, nodes, txhash, expect, r):
         if any(n.get("req") and d is not None for n, d in zip(nodes, res)): missing = 0     # 必須ノードがエラーなら「ない」と断定しない
         r.add(False if failed or missing >= QUORUM and "不明" in st else None, "承認済みとして存在", f"{missing} 運営者で未検出, status={st}")
         return
-    t = prove_tx(net, nodes, txhash, res, r)
+    t = prove_tx(net, nodes, txhash, res, r, depth, folder)
     if t: check_expect(t, net, r, **expect)
 
-def prove_tx(net, nodes, txhash, res, r):
-    """承認済みと言われたものを、内容→ハッシュ→マークルパス→一致したブロック→最終化 の順に確かめる。解読した内容を返す。"""
+def prove_tx(net, nodes, txhash, res, r, depth=None, folder=None):
+    """承認済みと言われたものを、内容→ハッシュ→マークルパス→一致したブロック→承認数 の順に確かめる。解読した内容を返す。"""
     found = [(n, d) for n, d in zip(nodes, res) if isinstance(d, dict)]
     n, d = found[0]; height = int(d["meta"]["height"])
     r.info("REST 応答", f"{len(found)}/{len(nodes)} 運営者が承認済みと応答, 高さ {height}")
     t = None
     try:
-        t = parse_tx(rebuild(d["transaction"]), net)
+        p = rebuild(d["transaction"]); t = parse_tx(p, net)
         r.add(t["hash"] == unhex(txhash), "表示内容から再計算したハッシュ = 提示されたハッシュ", hx(t["hash"]))
         if t["version"] == 1 and t.get("inner_ok") is False: t["inner_ok"] = None   # 開始直後には、例外として承認された不一致がある
         check_structure(t, net, r); leaf = t["component"]
@@ -1210,11 +1211,36 @@ def prove_tx(net, nodes, txhash, res, r):
             resolve_inner(t, net, lambda kind, raw, i: resolved_at(nodes, net, r, blk, kind, raw, (index, 0 if top else i + 1)))
         when = net["epoch"] + int(blk["block"]["timestamp"]) / 1000
         r.info("承認時刻(UTC)", time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(when)))
-        if not check_final(nodes, height, net, r) and t:
-            left = (t["deadline"] - node_time(nodes)) / 1000
-            r.info("未最終化", "ロールバックに備え、最終化まで payload を控えて監視する（save / replay）")
-            check_replayable(nodes, t, left, r)
+        deep = check_depth(nodes, height, r, max(depth or 0, DEPTH), soft=True)
+        r.info("最終化（参考。判定には使わない）", f"済み（{finalized_by(nodes, height)} 運営者が申告）" if finalized_by(nodes, height) >= QUORUM else "まだ")
+        if not deep and t and r.verdict != "REJECT":
+            why = hold(net, nodes, p, t, (t["deadline"] - node_time(nodes)) / 1000, folder, r)
+            if folder is not None: r.info("再送の備え", "なし。" + "、".join(why) if why else "あり")
     return t
+
+def hold(net, nodes, p, t, left, folder, r):
+    """完全な控えを保存して読み直し、ノードの差し戻しが漏れても自分で入れ直せるかを調べる。戻り値は、そろわない理由の一覧（空なら再送できる）。
+    巻き戻った取引は、通常はノードが自動で未承認に戻す。これはその備え。"""
+    if left <= 0: return ["期限切れ"]
+    if folder is None: return ["控えの場所がない"]
+    if any(x["type"] == SECRET_PROOF for x in t["inner"]): return ["SecretProof は控えも再送もしない"]
+    if unproven_inner(t): return ["inner を確かめられない旧 v1"]
+    try:
+        path = os.path.join(folder, hx(t["hash"]) + ".json"); same = False
+        try: same = unhex(json.loads(read_file(path))["payload"]) == p
+        except (OSError, ValueError, KeyError, TypeError): pass
+        if not same: keep_copy(net, folder, p, t, r)
+        if unhex(json.loads(read_file(path))["payload"]) != p: raise ValueError("読み直した内容が違う")
+    except (OSError, ValueError, KeyError, TypeError) as e: return [f"控えを保存できない: {e}"]
+    sub = Report(); check_acceptable(t, sub); check_replayable(nodes, t, left, sub)
+    why = [f"{name}（{detail}）" for st, name, detail in sub.rows if st in ("FAIL", "UNKNOWN")]
+    if t["type"] == AGG_B: why.append("Bonded は、先にハッシュロックの承認が必要")
+    loose = sorted({y for x in t["inner"] for y in alias_refs(x)})
+    if loose: why.append(f"ネームスペース {', '.join(loose)} のリンク先が変わりうる")
+    r.info("控え", f"{path}  ダイジェスト {hx(sha3(p))}（ファイルとは別に、報告に残す）")
+    until = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(net["epoch"] + t["deadline"] / 1000))
+    if not why: r.info("見張り", f"replay {hx(t['hash'])} --watch --announce <ダイジェスト>（{until} UTC まで、何度でも入れ直せる）")
+    return why
 
 def cmd_account(net, nodes, addr, pubkey, need, mosaic, r):
     if pubkey: r.add(address_of(pubkey, net["id"]) == addr, "公開鍵からアドレスを導出")
@@ -1228,7 +1254,7 @@ def cmd_account(net, nodes, addr, pubkey, need, mosaic, r):
         if m and m[0] and m[0]["cosignatoryAddresses"]:
             r.info("マルチシグ口座（証明済み）", f"{m[0]['minApproval']}-of-{len(m[0]['cosignatoryAddresses'])}: " + ", ".join(show(unhex(x)) for x in m[0]["cosignatoryAddresses"]))
         elif m: r.info("マルチシグ", "この口座自身の鍵だけで動く（証明済み）")
-        r.info("最終化", f"残高は高さ {h} の時点。{finalized_by(nodes, h)} 運営者で最終化済み（先端の証明なので通常は0）")
+        r.info("時点", f"残高は高さ {h} の時点（先端の証明）")
 
 def simulate(t, net, balances):
     """手数料→inner の順に適用し、不足を返す。balances: addr -> {mosaic: amount}"""
@@ -1294,7 +1320,7 @@ def check_spend(t, net, r, mine, pay, max_fee):
     if address_of(t["pub"], net["id"]) in mine:
         r.add(t["fee"] <= max_fee, "あなたが払う手数料の上限", f"{t['fee']}（上限 {max_fee}。変えるには --max-fee）")
 
-def cmd_payload(net, nodes, p, me, expect, r, pay=(), max_fee=1_000_000):
+def cmd_payload(net, nodes, p, me, expect, r, pay=(), max_fee=1_000_000, folder=None):
     """未アナウンスの署名済み payload（または連署依頼）を検証する。"""
     try: t = parse_tx(p, net)
     except (ValueError, IndexError, struct.error) as e: r.add(False, "payload の構造", e); return
@@ -1368,6 +1394,10 @@ def cmd_payload(net, nodes, p, me, expect, r, pay=(), max_fee=1_000_000):
     if me: check_spend(t, net, r, mine, pay, max_fee)
     else: r.info("この判定の範囲", "入金の確認だけ。署名・連署してよいかの根拠にはしない（--me と --pay で支出を照合する）")
     check_expect(t, net, r, **expect, optional=bool(pay))
+    if folder is None or pay or pending or r.verdict != "ACCEPT": return        # 自分が署名してよいかの判断と、連署が足りないものは、再送の対象ではない
+    why = hold(net, nodes, p, t, left, folder, r)
+    if why: r.add(None, "再送の備え", "なし。" + "、".join(why))
+    else: r.ready("成立する取引が手元にある", "送られていなければ、見張りの --announce が送る。ブロックに入れば CONFIRMED になる")
 
 ALGO = {0: "sha3", 1: "hash160", 2: "hash256"}
 
@@ -1401,10 +1431,10 @@ def cmd_lock(net, nodes, secret, me, a, owner, mosaic, r):
     raw, roots = r.cache["proof", 5, sha3(secret, me), h]
     os.makedirs(a.dir, exist_ok=True); path = os.path.join(a.dir, f"lock_{hx(sha3(secret, me))[:16]}_{h}.json")
     write_file(path, json.dumps(dict(height=h, lock=k, raw=raw, roots=roots), indent=1).encode())
-    r.add(None, "最終化", f"先端の状態なので取り消されうる。証明を控えた。高さ {h} が最終化されたら --confirm {path} を付けて再実行する")
+    r.add(None, "承認数", f"先端の状態。証明を控えた。4承認が付いたら（約1分半後）--confirm {path} を付けて再実行する")
 
 def confirm_lock(net, nodes, secret, me, now, saved, r):
-    """控えた証明そのものを検算し直し、それを載せたブロックの最終化と、今も同じロックであることを確かめる。
+    """控えた証明そのものを検算し直し、それを載せたブロックに4承認が付いたことと、今も同じロックであることを確かめる。
     控えの中身は信用しない（書き換えられていれば、一致したブロックの stateHash につながらない）。"""
     H = int(saved["height"]); blk = agree_block(nodes, H, net, r, "控えた証明のブロック")
     if not blk: return
@@ -1417,7 +1447,7 @@ def confirm_lock(net, nodes, secret, me, now, saved, r):
     except Exception as e: r.add(None, "控えた証明の再検算", f"{e}。--confirm なしで控えを取り直す"); return
     r.add(True, "控えた証明の再検算", f"高さ {H} にこのロックが存在した")
     r.add(True if form == lock_forms(now, secret, me) else None, "今のロックが控えと同一", "差出人・モザイク・金額・期限・方式")
-    check_final(nodes, H, net, r)
+    check_depth(nodes, H, r)
 
 def cmd_meta(net, nodes, target, source, key, kind, tid, value, r):
     """メタデータの値と書き込んだアカウントを証明する。内容が真実かどうかは対象外。"""
@@ -1448,7 +1478,7 @@ def cmd_meta(net, nodes, target, source, key, kind, tid, value, r):
         except ValueError: pass
         r.add(True, name + " を証明", f"書き込み {show(src)}, 高さ {got[1]}, 値 {text!r}")
         if value is not None: r.add(value.encode() in (raw, ) or hx(value.encode()).encode() == raw, "期待する値")
-    r.info("最終化", "先端の状態で、書き込んだ人は後から値を変更できる")
+    r.info("時点", "先端の状態で、書き込んだ人は後から値を変更できる")
 
 def patient(job):
     """Windows では、別のプロセスが置き換えたり開いたりしている間、一瞬だけ拒否される。短く待ってやり直す。"""
@@ -1491,6 +1521,13 @@ def set_aside(net, path, p, t, r):
     r.info("前の控え", f"中身が違うので、写しを残した: {kept}")
     if fewer: r.add(None, "連署が前の控えより少ない", "前の控えにあった連署が、今回の payload にない。連署がそろった方を save し直す")
 
+def keep_copy(net, folder, p, t, r, bare=False):
+    path = os.path.join(folder, hx(t["hash"]) + (".header.json" if bare else ".json"))     # 見出しだけの控えは別の名前にし、完全な控えに触れない
+    os.makedirs(folder, exist_ok=True)
+    d = dict(hash=hx(t["hash"]), type=t["type"], deadline=t["deadline"], **({"header": hx(p[:HEADER])} if bare else {"payload": hx(p)}))
+    write_file(path, json.dumps(d, indent=1).encode(), None if bare else lambda: set_aside(net, path, p, t, r))
+    return path
+
 def cmd_save(net, nodes, given, folder, r):
     """payload を検証して控える。ハッシュを渡すと REST から復元する（Transfer 系のみ）。"""
     p = unhex(given); source = None
@@ -1516,10 +1553,7 @@ def cmd_save(net, nodes, given, folder, r):
     else: check_structure(t, net, r); check_acceptable(t, r, soft=True)
     if r.verdict == "REJECT": return
     if t["type"] in (AGG_C, AGG_B) and not bare: r.info("連署", f"{len(t['cosigs'])} 件を含む。この後に連署が増えるなら、そろった最終形で save し直す（サイズが増え、手数料の倍率が下がる）")
-    path = os.path.join(folder, hx(t["hash"]) + (".header.json" if bare else ".json"))     # 見出しだけの控えは別の名前にし、完全な控えに触れない
-    os.makedirs(folder, exist_ok=True)
-    d = dict(hash=hx(t["hash"]), type=t["type"], deadline=t["deadline"], **({"header": hx(p[:HEADER])} if bare else {"payload": hx(p)}))
-    write_file(path, json.dumps(d, indent=1).encode(), None if bare else lambda: set_aside(net, path, p, t, r))
+    path = keep_copy(net, folder, p, t, r, bare)
     r.info("保存（見出しだけ）" if bare else "保存", path)
     if bare: return
     r.info("ダイジェスト", f"{hx(sha3(p))}（連署を含む payload 全体。ファイルとは別に、ユーザーへの報告に残す。再送の許可に使う）")
@@ -1579,11 +1613,10 @@ def cmd_resign(net, nodes, want, folder, r):
     if groups - {"absent", "failed"} or any(c.endswith("Hash_Already_Exists") for _, c in st) or any(d is not None for d in found):
         r.add(None, "元の取引", "ないことを全ノードで確認できない（未承認で残っている、または照会に失敗した）"); return
     r.add(True if len(nodes) >= QUORUM else None, "元の取引", f"{len(nodes)} 運営者のどこにも承認済み・未承認の記録がない")
-    height = min(n["fin"] for n in nodes); blk = agree_block(nodes, height, net, r, "最終化済みのブロック")
+    height = min(n["height"] for n in nodes) - DEPTH + 1; blk = agree_block(nodes, height, net, r, "4承認の付いたブロック")
     if not blk: return
     over = int(blk["block"]["timestamp"]) > t["deadline"]
-    r.add(True if over else None, "締め切り後のブロックが最終化されている", f"高さ {height}" + ("" if over else "。まだ締め切り前。待つ"))
-    if over: check_final(nodes, height, net, r)
+    r.add(True if over else None, "締め切り後のブロックに4承認が付いている", f"高さ {height}" + ("" if over else "。まだ。待つ"))
 
 def cmd_replay(net, nodes, want, folder, digest, r):
     """控えた payload の現状を調べる。どのノードにもなく、digest が一致するときだけ、同じ payload を入れ直す。
@@ -1605,9 +1638,9 @@ def cmd_replay(net, nodes, want, folder, digest, r):
     groups = [g for g, _, _ in st]
     if "confirmed" in groups:               # 状態の申告は手掛かりにすぎない。tx と同じ包含証明ができるまで監視を終えない
         res = look_up(nodes, h)
-        if any(isinstance(d, dict) for d in res): prove_tx(net, nodes, h, res, r)
+        if any(isinstance(d, dict) for d in res): prove_tx(net, nodes, h, res, r, folder=folder)
         else: r.add(None, "承認済みの確認", "承認済みと申告したノードがあるが、トランザクションを取得できない")
-        r.info("監視", "終えてよい（包含と最終化を確認した）" if r.verdict == "ACCEPT" else "続ける。UNKNOWN がなくなるまで終えない。再送はしない")
+        r.info("監視", "終えてよい（包含と4承認を確認した）" if r.verdict == "ACCEPT" else "続ける。4承認で ACCEPT になるまで。再送はしない")
         return
     if sound == "ACCEPT": check_acceptable(t, r); sound = r.verdict
     if sound == "REJECT": return
@@ -1620,6 +1653,8 @@ def cmd_replay(net, nodes, want, folder, digest, r):
     r.until("締め切り", end, clock=True)
     check_replayable(nodes, t, left, r)
     if t["type"] == AGG_B: r.add(None, "Bonded", "先にハッシュロックの承認が必要。自動では入れ直さない"); return
+    if "unconfirmed" in groups and set(groups) <= {"unconfirmed", "absent"} and len(nodes) >= QUORUM and sound == "ACCEPT" and not any(alias_refs(x) for x in t["inner"]):
+        r.ready("未承認プールにある", "ブロックに入るのを待つ。再送はまだ要らない"); return
     if not all(absent) or len(nodes) < QUORUM:
         why = {"unconfirmed": "未承認プールに残っている", "partial": "連署待ちに残っている", "failed": "失敗の記録がある。コードを読み、原因を調べる", "error": "状態を取得できないノードがある"}
         r.add(None, "再送しない", "、".join(dict.fromkeys(why.get(g, g) for g, ok in zip(groups, absent) if not ok)) or f"確認できたのが {QUORUM} 運営者未満"); return
@@ -1633,6 +1668,26 @@ def cmd_replay(net, nodes, want, folder, digest, r):
         except Exception as e: r.info("再アナウンス失敗", f"{n['url']} {e}")
     r.add(None, "リプレイ", "送信した。HTTP 202 は受理にすぎない。1分後に replay を再実行して状態を見る")
 
+def watch(net, a, want, digest, every=30):
+    """4承認が付くまで replay を繰り返す。消えていれば、期限まで何度でも同じ payload を入れ直す（同じハッシュなので二重払いにならない）。
+    許可は最初の --announce だけでよい。送信の条件は1回だけの replay と同じ。"""
+    urls, bad = a.node, 0
+    while True:
+        r = Report()
+        try:
+            nodes = choose_nodes(net, urls, r=r, required=a.require_node)
+            if nodes:
+                urls = a.node or [n["url"] for n in nodes if not n.get("req")]      # 毎回一覧サイトを読まない
+                cmd_replay(net, nodes, want, a.dir, digest, r)
+                if r.verdict != "REJECT": finish(nodes, r)
+            else: r.add(None, "ノード", "使えるノードがない"); urls = a.node         # 指定がなければ、次は選び直す
+        except Exception as e: r.add(None, "検証の中断", f"{type(e).__name__}: {e}"); urls = a.node
+        r.recheck(); bad = bad + 1 if r.verdict == "REJECT" else 0
+        if r.verdict == "ACCEPT" or bad >= 2: return r.dump()                       # 分岐の最中は一時的に食い違うので、続けて2回で止める
+        news = [f"{n}（{d}）" for st, n, d in r.rows if st in ("READY", "PENDING", "FAIL", "UNKNOWN") or n.startswith("再アナウンス")]
+        print(f"[WATCH  ] {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC {r.verdict}: {clean('、'.join(news))}", flush=True)
+        time.sleep(every)
+
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--node", action="append", default=[], help="検証に使うノードを直接指定（複数可）")
     ap.add_argument("--require-node", action="append", default=[], metavar="URL", help="必ず一致を求めるノード（自分のノードなど。複数可）。使えなければ判定しない")
@@ -1641,8 +1696,9 @@ def main(argv=None):
     def expectations(p):
         p.add_argument("--to"); p.add_argument("--amount", type=int, help="最小単位（1 XYM = 1000000）")
         p.add_argument("--mosaic", help="16進ID。省略時 XYM"); p.add_argument("--sender"); p.add_argument("--message")
-    p = sub.add_parser("tx"); p.add_argument("hash"); expectations(p)
-    p = sub.add_parser("payload"); p.add_argument("hex"); p.add_argument("--me"); expectations(p)
+        p.add_argument("--message-file", help="メッセージと全 byte を照合するファイル（証明書など）")
+    p = sub.add_parser("tx"); p.add_argument("hash"); expectations(p); p.add_argument("--confirmations", type=int, metavar="N", help="ACCEPT に求める承認数（既定 4）"); p.add_argument("--dir", default="symbol_payloads", help="4承認が付くまでの控えの場所")
+    p = sub.add_parser("payload"); p.add_argument("hex"); p.add_argument("--me"); expectations(p); p.add_argument("--dir", default="symbol_payloads", help="控えの場所")
     p.add_argument("--pay", action="append", default=[], metavar="宛先:数量[:モザイクID][@支払元]", help="自分の署名で支出を許可するもの（複数可）。支払元の省略時は --me。過不足があれば REJECT")
     p.add_argument("--pay-message", action="append", default=[], metavar="TEXT", help="--pay と同じ順・同じ数で指定する。メッセージなしは空文字")
     p.add_argument("--max-fee", type=int, help="自分が払う手数料の上限（最小単位。省略時 1000000）")
@@ -1656,6 +1712,7 @@ def main(argv=None):
     p = sub.add_parser("save"); p.add_argument("given", help="payload の16進、または64桁のハッシュ"); p.add_argument("--dir", default="symbol_payloads")
     p = sub.add_parser("resign"); p.add_argument("hash", help="元の取引のハッシュ"); p.add_argument("--dir", default="symbol_payloads")
     p = sub.add_parser("replay"); p.add_argument("hash", help="監視する取引のハッシュ"); p.add_argument("--dir", default="symbol_payloads")
+    p.add_argument("--watch", action="store_true", help="4承認が付くまで30秒おきに見張る。--announce もあれば、消えるたびに期限まで入れ直す")
     p.add_argument("--announce", metavar="ダイジェスト", help="どのノードにもなければ実際に送信する。save が示した値を指定する")
     a = ap.parse_args(argv); net = NETS["mainnet"]; r = Report()
     adr = lambda s: parse_address(s, net["id"]) if s else None
@@ -1667,9 +1724,17 @@ def main(argv=None):
         for k in ("amount", "need", "hours"):
             v = getattr(a, k, None)
             if v is not None and not 0 < v < 2 ** 64: raise ValueError(f"--{k} は正の数")
+        if a.cmd == "tx" and a.confirmations is not None and a.confirmations < DEPTH: raise ValueError(f"--confirmations は {DEPTH} 以上")
+        if a.cmd in ("tx", "payload") and a.message_file is not None:
+            if a.message is not None: raise ValueError("--message と --message-file は一方だけ")
+            try:
+                with open(a.message_file, "rb") as f: a.message = f.read(1024)
+            except OSError as e: raise ValueError(f"--message-file を読めない: {e}")
+            if not 0 < len(a.message) < 1024: raise ValueError("--message-file は1〜1023 byte（1件のメッセージに入る長さ）")
         if a.cmd in ("tx", "payload") and not (a.to and a.amount is not None):
-            idle = [f"--{k}" for k in ("message", "sender", "mosaic") if getattr(a, k) is not None]
-            if idle: raise ValueError(f"{'、'.join(idle)} は --to と --amount による入金の照合にだけ使う。支出には --pay と --pay-message を使う")
+            written = a.sender and a.message and a.amount is None       # 入金を伴わないメッセージ（証明書など）の照合
+            idle = [f"--{k}" for k in (("mosaic",) if written else ("message", "sender", "mosaic")) if getattr(a, k) is not None]
+            if idle: raise ValueError(f"{'、'.join(idle)} は --to と --amount による入金の照合に使う（入金のないメッセージの照合は --sender と --message の両方）。支出には --pay と --pay-message を使う")
         if a.cmd == "account" and a.mosaic and a.need is None: raise ValueError("--mosaic は --need と一緒に使う")
         if a.cmd in ("tx", "payload"): ex = dict(to=adr(a.to), amount=a.amount, mosaic=mos, sender=adr(a.sender), message=a.message)
         if a.cmd == "account": target, pub = adr(a.address), unhex(a.pubkey) if a.pubkey else None
@@ -1711,11 +1776,12 @@ def main(argv=None):
         if a.cmd == "tx" and len(unhex(a.hash)) != 32: raise ValueError("ハッシュは64桁の16進")
     except ValueError as e:
         r.add(False, "入力", e); return r.dump()
+    if a.cmd == "replay" and a.watch: return watch(net, a, want, digest)
     nodes = choose_nodes(net, a.node, r=r, required=a.require_node)
     if not nodes: r.add(None, "ノード", "使えるノードがない"); return r.dump()
     try:
-        if a.cmd == "nodes": agree_block(nodes, sorted(n["fin"] for n in nodes)[0], net, r, "共通の最終化済みブロック")
-        elif a.cmd == "tx": cmd_tx(net, nodes, a.hash.upper(), ex, r)
+        if a.cmd == "nodes": agree_block(nodes, min(n["height"] for n in nodes) - DEPTH + 1, net, r, "4承認の付いたブロック")
+        elif a.cmd == "tx": cmd_tx(net, nodes, a.hash.upper(), ex, r, a.confirmations, a.dir)
         elif a.cmd == "dest":
             if name:
                 q = proven_alias(nodes, net, r, path=name)
@@ -1733,7 +1799,7 @@ def main(argv=None):
         elif a.cmd == "resign": cmd_resign(net, nodes, want, a.dir, r)
         elif a.cmd == "replay": cmd_replay(net, nodes, want, a.dir, digest, r)
         elif a.cmd == "account": cmd_account(net, nodes, target, pub, a.need, mos, r)
-        else: cmd_payload(net, nodes, raw, me, ex, r, pay, a.max_fee)
+        else: cmd_payload(net, nodes, raw, me, ex, r, pay, a.max_fee, a.dir)
         if r.verdict != "REJECT": finish(nodes, r)
     except Exception as e: r.add(None, "検証の中断", f"{type(e).__name__}: {e}")
     r.recheck()

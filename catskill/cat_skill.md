@@ -3,7 +3,7 @@
 この文書は、Symbol SDK を使わずに、catbuffer schema を読んでトランザクションのバイナリを組み立て、アナウンスし、結果を確認したい人のための指南書です。
 
 この文書は取引を**作る側**の手順です。他人から取引・payload・残高・宛先を**提示された側**の検証には、`verify_skill.md` と `symbol_verify.py` を使います
-（mainnet 専用。本文を読み込まなくても、コマンド1つで判定が出ます）。作る側でも、署名前の宛先確認と、送信後の最終化の確認に使えます。
+（mainnet 専用。本文を読み込まなくても、コマンド1つで判定が出ます）。作る側でも、署名前の宛先確認と、送信後の承認の確認に使えます。
 
 前提として、必要になった schema は公式リポジトリを見に行って確認します。
 
@@ -32,7 +32,7 @@ SDKなしで作る場合は、catbufferで構造を読み、暗号・ハッシ�
 
 なお、announce の HTTP 200/202 は「受理」にすぎません。`transactionStatus` の confirmed/Success を確認し、
 confirmed transaction を読み戻して内容が一致するまでを「承認された」と定義します。
-承認された取引も、**最終化されるまではロールバックで消えることがあります**。商品の引き渡しなど取り返しのつかない行動は、最終化を待ってから行います。
+**1承認で次へ進み、4承認で見張りをやめます。** 最終化は待ちません。巻き戻った取引は通常ノードが自動で未承認に戻し、戻らなくても、控えた署名済み payload で入れ直せます（「承認の後: 見張りと再送」参照）。
 
 ## ディレクトリの見方
 
@@ -499,8 +499,8 @@ deadline_ms = (utc_now + 2 hours - symbol_epoch_utc).total_milliseconds
 
 - mainnet の上限は **6時間**（AggregateBonded は48時間）。超えると `Failure_Core_Future_Deadline`。
 - 手元の時計がずれていると失敗します。`GET /node/time` の `communicationTimestamps.receiveTimestamp`（epoch からのミリ秒）を基準にすると安全です。
-- 短すぎる期限も危険です。ロールバックで消えたときに入れ直す時間がなくなります。`verify_skill.md` は、残り60分未満
-  （または最終化の遅れの2倍未満）を警告します。自分で送るなら2時間程度、**相手に payload を渡すなら4〜5時間**が目安です。
+- 短すぎる期限も危険です。ロールバックで消えたときに入れ直す時間がなくなります。`verify_skill.md` は、残り10分未満
+  を警告します。自分で送るなら2時間程度、**相手に payload を渡すなら4〜5時間**が目安です。
 
 ### generation hash seed（必須・署名に使う）
 
@@ -760,7 +760,7 @@ choose a sufficiently fresh node
 ```
 
 `PUT /transactions` が成功しても、そのノードが伝播に失敗することがあります。`transactionStatus` の 404 が数回の再試行後も続く場合は、
-別ノードでも確認します（ここで作り直さないこと。「承認の後: 最終化と再送」参照）。それでも見つからない場合は、ローカル計算したtx hashと実payloadが一致していない、size fieldが実長と
+別ノードでも確認します（ここで作り直さないこと。「承認の後: 見張りと再送」参照）。それでも見つからない場合は、ローカル計算したtx hashと実payloadが一致していない、size fieldが実長と
 一致していない、またはノードが検証前に破棄した可能性を疑います。
 
 ステータス確認:
@@ -774,7 +774,7 @@ GET /transactionStatus/{hash}
 ```text
 HTTP 404                         announce 直後は未反映で正常。数秒待って再試行
 group=unconfirmed, code=Success  受理済み、ブロック待ち
-group=confirmed,   code=Success  承認（最終化されるまでは取り消されうる）
+group=confirmed,   code=Success  承認（次へ進める。見張りは4承認まで）
 group=failed,      code=Failure_* 検証失敗（code を必ず読む）
 ```
 
@@ -784,18 +784,23 @@ confirmed になるまで必ず `transactionStatus` をpollingします。`group
 「成功」の判定は confirmed/Success で終わりにしません。`GET /transactions/confirmed/{hash}` でトランザクションを読み戻し、
 message や mosaics が意図どおりかまで確認して、初めて「承認された」と報告します。
 
-### 承認の後: 最終化と再送
+### 承認の後: 見張りと再送
 
-ブロックに入っても、最終化されるまではロールバックで消えることがあります。`GET /chain/info` の `latestFinalizedBlock.height` が
-承認された高さ以上になれば最終化済みです。実測では、承認から最終化まで10〜20分ほどでした。
+| 段階 | 言えること | すること |
+|---|---|---|
+| 未承認 | 署名済みの取引が手元にあり、期限まで何度でも送れる | 見張りを始める |
+| 1承認 | ブロックに入った。巻き戻っても、ノードが戻すか、自分で入れ直せる | **次へ進む** |
+| 4承認（約1分半後） | 事実上の確定。実測した巻き戻りの最大3ブロックを超えた | **見張りをやめる** |
 
-- **署名済み payload を、最終化されるまで控えておく。** 消えても、期限内なら同じ payload を送り直せます。同じ hash なので二重払いになりません。
+最終化は、投票が集まらないと数日かかることもあるため、判断には使いません。実測の内容は `verify_skill.md` の「ほかのチェーンの常識を持ち込まない」にあります。
+
+- **署名済み payload を、4承認が付くまで控えておく。** 消えても、期限内なら同じ payload を送り直せます。同じ hash なので二重払いになりません。
 - **「見つからない」「時間がかかる」だけで、新しい取引を作り直さない。** 別の hash になり、両方が承認されると**二重払い**になります。
-  作り直してよいのは、元の取引の deadline を過ぎ、期限後のブロックが最終化され、どのノードにも記録がないと確かめた後だけです。
+  作り直してよいのは、元の取引の deadline を過ぎ、期限後のブロックに4承認が付き、どのノードにも記録がないと確かめた後だけです。
 
 ```text
 python symbol_verify.py save <payload の hex>        署名した直後に控える
-python symbol_verify.py replay <hash>                最終化まで監視する。ACCEPT なら監視を終えてよい
+python symbol_verify.py replay <hash> --watch --announce <ダイジェスト>   4承認まで見張り、消えるたびに入れ直す（ダイジェストは save が表示）
 python symbol_verify.py resign <hash>                作り直してよいかを判定する。ACCEPT のときだけ作り直す
 ```
 
@@ -1151,7 +1156,7 @@ SDKなしで動かすなら、最低限これを用意します。
 - generation hash seed（ノードから取得。署名に必須）
 - REST client
 - transactionStatus polling
-- 最終化の確認と、payload の控え（`symbol_verify.py` の `save` / `replay` で代用できる）
+- 承認数の確認と、payload の控え（`symbol_verify.py` の `save` / `replay` で代用できる）
 
 最初はTransferとAggregateCompleteだけ手書きしてもよいですが、長く使うなら `catbuffer/schemas` からserializer/deserializerを生成する小さなgeneratorを作るのが安全です。
 
