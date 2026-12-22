@@ -2,6 +2,9 @@
 
 この文書は、Symbol SDK を使わずに、catbuffer schema を読んでトランザクションのバイナリを組み立て、アナウンスし、結果を確認したい人のための指南書です。
 
+この文書は取引を**作る側**の手順です。他人から取引・payload・残高・宛先を**提示された側**の検証には、`verify_skill.md` と `symbol_verify.py` を使います
+（mainnet 専用。本文を読み込まなくても、コマンド1つで判定が出ます）。作る側でも、署名前の宛先確認と、送信後の最終化の確認に使えます。
+
 前提として、必要になった schema は公式リポジトリを見に行って確認します。
 
 - https://github.com/symbol/symbol/tree/dev/catbuffer
@@ -28,7 +31,8 @@ catbuffer schema が読めれば、Symbol トランザクションの binary lay
 SDKなしで作る場合は、catbufferで構造を読み、暗号・ハッシュ・REST・ネットワーク定数は別に実装します。
 
 なお、announce の HTTP 200/202 は「受理」にすぎません。`transactionStatus` の confirmed/Success を確認し、
-confirmed transaction を読み戻して内容が一致するまでを「成功」と定義します。
+confirmed transaction を読み戻して内容が一致するまでを「承認された」と定義します。
+承認された取引も、**最終化されるまではロールバックで消えることがあります**。商品の引き渡しなど取り返しのつかない行動は、最終化を待ってから行います。
 
 ## ディレクトリの見方
 
@@ -214,7 +218,7 @@ union のように同じ位置を占めます）。注意点:
 mosaics = array(UnresolvedMosaic, mosaics_count)
 ```
 
-serializerでは `mosaic_id` 昇順に並べます。順序を間違えると、SDK実装やノード検証と一致しない可能性があります。
+serializerでは `mosaic_id` 昇順に並べます。Transfer では、順序違いも同じIDの重複も `Failure_Transfer_Out_Of_Order_Mosaics` で拒否されます。
 
 ### `@alignment`
 
@@ -366,7 +370,7 @@ TransferTransactionBody
 最小Transferの実装で注意すること:
 
 - recipientは39文字アドレスではなく24 byte decoded addressを書く。
-- `message_size` はbyte数。**message type byte を含めた長さ**。
+- `message_size` はbyte数。**message type byte を含めた長さ**。mainnet の上限は 1024 byte。
 - **message の先頭1 byteは type byte**:
   - `0x00` = 平文（plain）。以降が UTF-8 等の生バイト
   - `0x01` = 暗号化（encrypted）。以降が暗号化ペイロード
@@ -404,7 +408,7 @@ AggregateTransactionBody
 Cosignature:
 
 ```text
-version: uint64
+version: uint64 = 0
 signer_public_key: PublicKey = 32 bytes
 signature: Signature = 64 bytes
 ```
@@ -413,6 +417,9 @@ Aggregate実装で注意すること:
 
 - embedded transactionはaggregateの中にだけ入る。
 - embedded transactionはaggregateにできない。
+- **新しく作れるのは v3 だけ**。schema には v1・v2 もあるが、mainnet では高さ 4,759,100 以降は拒否される（過去の取引の読み取りには必要）。
+- mainnet の上限は、embedded transaction が100件、署名者が起案者を含めて25人。0件や、同じ署名者の重複も拒否される。
+- AggregateBonded は、先に HashLock（mainnet は 10 XYM）が承認されていないと受け付けられない。
 - `payload_size` はpadding込みのembedded payload byte長。
 - `transactions_hash` はembedded transaction群からMerkle rootを作る。
 - cosignatureを追加したら、aggregate先頭の `size` も増やす。
@@ -470,6 +477,9 @@ byte[9..23]= 0x00 * 15               # ゼロ埋め（合計24 byte）
 
 通常のアドレスだけを扱う最小実装では実アドレス（LSB=0）だけ対応すればよいです。alias を宛先にするなら上の形式を使います。
 
+**送金では、alias を実アドレスに解決してから書くことを勧めます。** alias は承認の時点で解決されるため、署名した後にリンク先を変えられると別人に届きます。
+モザイクIDの alias（`symbol.xym` など）も同じです。`verify_skill.md` の手順でも、alias を使った支出は `UNKNOWN` になり、自動では再送されません。
+
 ## Network と deadline
 
 `entity.cats` の `NetworkType`:
@@ -486,6 +496,11 @@ deadlineは例えば次のように作ります。
 ```text
 deadline_ms = (utc_now + 2 hours - symbol_epoch_utc).total_milliseconds
 ```
+
+- mainnet の上限は **6時間**（AggregateBonded は48時間）。超えると `Failure_Core_Future_Deadline`。
+- 手元の時計がずれていると失敗します。`GET /node/time` の `communicationTimestamps.receiveTimestamp`（epoch からのミリ秒）を基準にすると安全です。
+- 短すぎる期限も危険です。ロールバックで消えたときに入れ直す時間がなくなります。`verify_skill.md` は、残り60分未満
+  （または最終化の遅れの2倍未満）を警告します。自分で送るなら2時間程度、**相手に payload を渡すなら4〜5時間**が目安です。
 
 ### generation hash seed（必須・署名に使う）
 
@@ -576,6 +591,9 @@ cosignatureは、**aggregate の transaction hash そのもの** に ed25519（S
 cosignature.signature = ed25519_sign(cosigner_private_key, aggregate_transaction_hash)
 ```
 
+連署を頼まれた側は、**中身を確かめずに hash へ署名しない**こと。連署は、含まれる全 embedded transaction への同意です。
+`python symbol_verify.py payload <hex> --me <自分> --pay <宛先>:<数量> --pay-message <メッセージ>` で、支出が許可した内容と一致するかを確認します。
+
 連署を追加したら aggregate 先頭の `size` を `+104`（version8+signer32+signature64）／連署ごとに更新します。
 
 ## Fee
@@ -588,8 +606,9 @@ fee計算はcatbuffer schemaには直接書かれていません。ノードのf
 fee = multiplier * transaction_size
 ```
 
-実務上は **multiplier = 100** を固定で使えば十分です（100未満は承認が遅くなることがある）。
-混雑に合わせるなら `GET /blocks?order=desc&pageSize=1` の `feeMultiplier` を参照します。
+実務上は **multiplier = 100** で足りることがほとんどです（2026-12-22 の mainnet で、最近の中央値は100）。
+混雑に合わせるなら `GET /network/fees/transaction` の `medianFeeMultiplier` を下回らないようにします。
+ノードごとの最低値（同じ応答の `minFeeMultiplier`。確認した4台で10〜100）を下回ると、そのノードでは**エラーも残さず捨てられます**。
 
 Aggregateではcosignature分も考慮します。**二重計上に注意**——ここでの `aggregate_size` は
 **cosignature を含める前のサイズ** で、連署分は `104 * count` として別に足します。
@@ -610,6 +629,12 @@ Aggregate では 2 の size 確定を**連署を付ける前**に行います（
 
 ## RESTでアナウンスする
 
+署名の前に宛先を確認します。送金は取り消せません。似たアドレス、使われたことのないアドレス、取引所のIDメッセージの付け忘れは、次のコマンドで警告が出ます。
+
+```text
+python symbol_verify.py dest <宛先> --me <自分のアドレス> --message <付けるメッセージ>
+```
+
 announce の前に、送信元アカウントの残高を確認します。必要残高は `送金額 + fee(maxFee)` です。
 
 ```http
@@ -618,6 +643,8 @@ GET /accounts/{address}
 
 `{address}` は39文字アドレス（ハイフンなし）でよく、レスポンスの `account.mosaics[]` から currency mosaic（XYM）の
 `amount` を読みます。**未使用アカウントは 404 が返ります**——エラーではなく「チェーン上に状態がない = 残高ゼロ」として扱います。
+ただし 404 は、URLの誤りやプロキシでも返ります。本文が `{"code":"ResourceNotFound","message":"no resource exists with id '<照会したアドレス>'"}` のときだけ、
+「ない」と判断します（ハッシュの照会も同じ）。
 残高不足のまま announce すると `Failure_Core_Insufficient_Balance` になります。メッセージ記録だけが目的なら
 `mosaics_count = 0` にして送金額をゼロにでき、必要残高は fee のみです（実測: message 5 byte の Transfer で全体 165 byte、
 multiplier 100 で fee 16,500 µXYM）。
@@ -631,12 +658,16 @@ Content-Type: application/json
 {"payload":"..."}
 ```
 
-**PUT のレスポンスを必ず読むこと。** serialize/署名のバグはほぼここか、後述の `transactionStatus` の `Failure_*` で判明します。
+**202 は「ノードへ渡した」という意味しかありません。** REST は payload が16進として読めるかしか見ず、署名・size・残高は調べません。
+中身が壊れていても 202 が返ります。
 
 ```text
-HTTP 200/202 → 受理（unconfirmed へ）。確定は transactionStatus で確認
-HTTP 400     → payload 不正。本文 {"code":"...","message":"..."} の message を読む（size不一致・reserved非ゼロ・署名不正 等）
+HTTP 202 → ノードへ渡した。検証の結果ではない。必ず transactionStatus で確認する
+HTTP 4xx → JSON の形か payload の16進が不正。本文 {"code":"...","message":"..."} を読む
 ```
+
+署名の誤りや残高不足は、後述の `transactionStatus` の `Failure_*` で分かります。size や reserved が壊れた payload は、
+status にも残らず消えることがあります（404 のまま）。だから PUT の前に `selftest()` と size の assert を通します。
 
 ノードURLは固定で持たず（この文書にも実装にも直書きしない）、実行時に自律的に探します。候補集めにはノードリストサイトが使えます（例）:
 
@@ -663,11 +694,12 @@ https://symbol.fyi/nodes
    - mainnet: `104` (`0x68`)
    - testnet: `152` (`0x98`)
    - `/node/info` の `networkIdentifier` は JSON の**整数**。`/network/properties` の `network.identifier` は文字列 `"mainnet"` / `"testnet"` で別物。比較は整数の方で行う。
-6. `networkGenerationHashSeed` を取得し、署名payloadに使う。
+6. `networkGenerationHashSeed` を取得し、署名payloadに使う。mainnet なら「よく使う定数」表の値と一致しないノードは使わない。
 7. `GET /network/properties` を投げる。
 8. `network.epochAdjustment` を取得し、deadline計算に使う。
-9. `GET /chain/info` でheightを確認し、同期遅れのノードを避ける。
+9. `GET /chain/info` でheightを確認し、同期遅れのノードを避ける。`latestFinalizedBlock` が大きく遅れたノードも避ける。
 10. announce後はPUT先だけでなく、必要なら別ノードでも `transactionStatus` / `transactions/confirmed` を確認する。
+11. 1台の返事は、そのノードの申告にすぎない。金額が大きいときや、返事を根拠に行動するときは、**独立した3運営者以上**で確かめる（`symbol_verify.py` はこれを自動で行う）。
 
 必ず取得する値:
 
@@ -723,11 +755,12 @@ for node in candidates:
         height: chain.height
     })
 
-choose node with highest height, or first sufficiently fresh node
+reject nodes whose height is far from the others   # 高さは自己申告。突出して高い1台を選ばない
+choose a sufficiently fresh node
 ```
 
 `PUT /transactions` が成功しても、そのノードが伝播に失敗することがあります。`transactionStatus` の 404 が数回の再試行後も続く場合は、
-別ノードでも確認します。それでも見つからない場合は、ローカル計算したtx hashと実payloadが一致していない、size fieldが実長と
+別ノードでも確認します（ここで作り直さないこと。「承認の後: 最終化と再送」参照）。それでも見つからない場合は、ローカル計算したtx hashと実payloadが一致していない、size fieldが実長と
 一致していない、またはノードが検証前に破棄した可能性を疑います。
 
 ステータス確認:
@@ -741,7 +774,7 @@ GET /transactionStatus/{hash}
 ```text
 HTTP 404                         announce 直後は未反映で正常。数秒待って再試行
 group=unconfirmed, code=Success  受理済み、ブロック待ち
-group=confirmed,   code=Success  確定
+group=confirmed,   code=Success  承認（最終化されるまでは取り消されうる）
 group=failed,      code=Failure_* 検証失敗（code を必ず読む）
 ```
 
@@ -749,7 +782,24 @@ confirmed になるまで必ず `transactionStatus` をpollingします。`group
 （`Failure_Core_Insufficient_Balance` / `Failure_Aggregate_*` / `Failure_Signature_Not_Verifiable` 等）が原因を示します。
 
 「成功」の判定は confirmed/Success で終わりにしません。`GET /transactions/confirmed/{hash}` でトランザクションを読み戻し、
-message や mosaics が意図どおりかまで確認して、初めて成功と報告します。
+message や mosaics が意図どおりかまで確認して、初めて「承認された」と報告します。
+
+### 承認の後: 最終化と再送
+
+ブロックに入っても、最終化されるまではロールバックで消えることがあります。`GET /chain/info` の `latestFinalizedBlock.height` が
+承認された高さ以上になれば最終化済みです。実測では、承認から最終化まで10〜20分ほどでした。
+
+- **署名済み payload を、最終化されるまで控えておく。** 消えても、期限内なら同じ payload を送り直せます。同じ hash なので二重払いになりません。
+- **「見つからない」「時間がかかる」だけで、新しい取引を作り直さない。** 別の hash になり、両方が承認されると**二重払い**になります。
+  作り直してよいのは、元の取引の deadline を過ぎ、期限後のブロックが最終化され、どのノードにも記録がないと確かめた後だけです。
+
+```text
+python symbol_verify.py save <payload の hex>        署名した直後に控える
+python symbol_verify.py replay <hash>                最終化まで監視する。ACCEPT なら監視を終えてよい
+python symbol_verify.py resign <hash>                作り直してよいかを判定する。ACCEPT のときだけ作り直す
+```
+
+秘密を含む SecretProof は、`save` の対象外です。
 
 ### 実行環境の制限とノード疎通の切り分け
 
@@ -772,7 +822,7 @@ message や mosaics が意図どおりかまで確認して、初めて成功と
 
 1. `transaction_type.cats` で type id を確認する。
 2. 対象ディレクトリの `.cats` を開く。
-3. `struct XxxTransactionVn` の latest version を選ぶ。
+3. `struct XxxTransactionVn` の latest version を選ぶ（古い版は、schema に残っていてもネットワークが拒否することがある）。
 4. `inline Transaction` か `inline EmbeddedTransaction` かを見る。
 5. bodyの `inline struct` を読む。
 6. `import` をたどって未解決型を見る。
@@ -1077,6 +1127,9 @@ catbuffer実装が壊れているときは、だいたい以下です。
 - RIPEMD160 と SHA3-256 を取り違えている（アドレスが別物になる）。
 - **fee を `signature` 直後（offset 72 = signer_public_key）に書いて公開鍵を壊している**（fee は offset 112）。`Failure_Signature_Not_Verifiable` の典型。
 - 署名済みペイロードがゴールデン値と一致しない（フィールド offset・fee 位置・署名対象範囲のいずれか）。
+- HTTP 202 を検証合格とみなし、`transactionStatus` を見ていない。
+- Aggregate を v1・v2 で作っている（mainnet は v3 だけを受理する）。
+- deadline が6時間より先（`Failure_Core_Future_Deadline`）。
 - 署名ライブラリの detached 署名 API を取り違え、64 byte 以外（署名+メッセージ連結など）を offset 8 に埋めている。
 
 ## 最小実装の部品表
@@ -1098,6 +1151,7 @@ SDKなしで動かすなら、最低限これを用意します。
 - generation hash seed（ノードから取得。署名に必須）
 - REST client
 - transactionStatus polling
+- 最終化の確認と、payload の控え（`symbol_verify.py` の `save` / `replay` で代用できる）
 
 最初はTransferとAggregateCompleteだけ手書きしてもよいですが、長く使うなら `catbuffer/schemas` からserializer/deserializerを生成する小さなgeneratorを作るのが安全です。
 
@@ -1141,6 +1195,8 @@ namespace_id = uint64_le( digest[0..8] ) | 0x8000000000000000   # 最上位ビ�
 | （参考）MosaicDefinition / NamespaceRegistration / SecretLock / MultisigMod | `0x414D` / `0x414E` / `0x4152` / `0x4155` |
 | TRANSACTION_VERSION（Transfer/Embedded） | `1`（Aggregate は `3` = AggregateCompleteV3） |
 | fee multiplier（実務デフォルト） | `100` |
+| deadline の上限 | mainnet 6時間（AggregateBonded は48時間） |
+| message の上限 | mainnet `1024` byte（type byte 込み） |
 | cosignature 1件のサイズ | `104` byte（version8 + signer32 + signature64） |
 | 通常Txの署名対象開始offset | `108` byte（通常Tx body開始offsetではない。Transfer等のbody開始は `128`） |
 | Aggregate v3 署名対象の末尾 | ヘッダ後 `56` byte（v2系は `52`） |
@@ -1207,7 +1263,7 @@ Embedded Transfer は署名・fee・deadline を持たない（`size / embedded_
 ⑤size 確定（**連署を付ける前**）→ ⑥`fee = 100 * (size_without_cosig + 104 * cosigner_count)` →
 ⑦`generationHashSeed || serialized[108:108+56]` を署名して outer signature に →
 ⑧aggregate tx hash を計算し、各連署者が **その hash に** ed25519 署名して cosignatures に追加、先頭 size を +104 ずつ更新 → ⑨PUT。
-PUT の前に `selftest()` を `build_signed_aggregate` 付きで通し、`GOLDEN` の `agg_*` と照合します。
+multiplier の 100 は目安です（「Fee」参照）。PUT の前に `selftest()` を `build_signed_aggregate` 付きで通し、`GOLDEN` の `agg_*` と照合します。
 
 ## まとめ
 
