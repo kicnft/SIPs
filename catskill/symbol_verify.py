@@ -305,10 +305,17 @@ def finalized_by(nodes, height):
 
 DEPTH = 4            # 事実上の確定とみなす承認数（そのブロックを含む）。実測では、2つの監視プロセスの両方が経験した巻き戻りは最大3ブロック
 
+def depth_of(nodes, height): return max(min(x["height"] for x in nodes) - height + 1, 1)
+
+def stage(nodes, height):
+    """確定の段階の呼び名。人に説明するための表示で、判定には使わない。"""
+    if finalized_by(nodes, height) >= QUORUM: return "確定的ファイナライズ済み（ノードの申告）"
+    return f"事実上承認済み（{DEPTH}承認以上）" if depth_of(nodes, height) >= DEPTH else f"経済的承認済み（1〜{DEPTH - 1}承認）"
+
 def check_depth(nodes, height, r, need=DEPTH, soft=False):
     """一致を確認したブロックの上に、必要な数だけ積まれているか。使う全ノードのうち、最も低い高さで数える。
     最終化は数日遅れることがあるので、判定には使わない。soft: 足りないときに UNKNOWN ではなく PENDING（CONFIRMED）とする。"""
-    n = max(min(x["height"] for x in nodes) - height + 1, 1); wait = f"。あと約 {(need - n) / 2:.1f} 分" if n < need else ""
+    n = depth_of(nodes, height); wait = f"。あと約 {(need - n) / 2:.1f} 分" if n < need else ""
     if n < need and soft: r.pending("承認数", f"{n}（必要 {need}）{wait}"); return False
     return r.add(True if n >= need else None, "承認数", f"{n}（必要 {need}）{wait}")
 
@@ -1213,6 +1220,7 @@ def prove_tx(net, nodes, txhash, res, r, depth=None, folder=None):
         r.info("承認時刻(UTC)", time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(when)))
         deep = check_depth(nodes, height, r, max(depth or 0, DEPTH), soft=True)
         r.info("最終化（参考。判定には使わない）", f"済み（{finalized_by(nodes, height)} 運営者が申告）" if finalized_by(nodes, height) >= QUORUM else "まだ")
+        r.info("確定の段階（参考）", stage(nodes, height))
         if not deep and t and r.verdict != "REJECT":
             why = hold(net, nodes, p, t, (t["deadline"] - node_time(nodes)) / 1000, folder, r)
             if folder is not None: r.info("再送の備え", "なし。" + "、".join(why) if why else "あり")
