@@ -1,0 +1,246 @@
+//! Symbol の TransferTransaction を組み立てて署名する。
+//!
+//! 標準入力（1 行に 1 項目）:
+//!   秘密鍵 hex / generationHash hex / モザイク ID hex / 宛先アドレス 39 文字 /
+//!   金額（最小単位） / deadline / メッセージ（空でもよい）
+//! 標準出力: 送信元アドレス、transaction hash、署名済みペイロード（各 1 行）
+//! 終了コード: 0 成功、1 入力の誤り
+
+#![dialect(Rust)]
+
+mod bytes;
+mod ed25519;
+mod hash;
+
+use bytes::Bytes;
+use hash::{ripemd160, sha3_256};
+
+const BASE32: [u8; 32] = [
+    65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, // A-Z
+    50, 51, 52, 53, 54, 55, // 2-7
+];
+
+// ---- 入出力
+
+/// メッセージの上限（種別の 1 バイトと合わせて 1024 バイト）。ほかの行もこれより短い
+const MAX_LINE: usize = 1023;
+
+/// 1 行読む。長すぎれば None
+fn read_line() -> Option<Bytes> {
+    let mut line = Bytes::new();
+    while let Some(byte) = os::read_byte() {
+        if byte == 10 {
+            break;
+        }
+        if line.len == MAX_LINE {
+            return None;
+        }
+        line.push(byte);
+    }
+    Some(line)
+}
+
+fn hex_value(digit: u8) -> Option<u8> {
+    if digit >= 48 && digit <= 57 {
+        Some(digit - 48)
+    } else if digit >= 65 && digit <= 70 {
+        Some(digit - 55)
+    } else if digit >= 97 && digit <= 102 {
+        Some(digit - 87)
+    } else {
+        None
+    }
+}
+
+fn read_hex<const N: usize>() -> Option<[u8; N]> {
+    let line = read_line()?;
+    if line.len != 2 * N {
+        return None;
+    }
+    let mut out = [0u8; N];
+    for i in 0..N {
+        out[i] = 16 * hex_value(line.data[2 * i])? + hex_value(line.data[2 * i + 1])?;
+    }
+    Some(out)
+}
+
+fn read_number() -> Option<u64> {
+    let line = read_line()?;
+    if line.len == 0 || line.len > 19 {
+        return None;
+    }
+    let mut value = 0u64;
+    for i in 0..line.len {
+        let digit = line.data[i];
+        if digit < 48 || digit > 57 {
+            return None;
+        }
+        value = 10 * value + (digit - 48) as u64;
+    }
+    Some(value)
+}
+
+fn write_hex(byte: u8) {
+    for digit in [byte / 16, byte % 16] {
+        os::write_byte(if digit < 10 { 48 + digit } else { 55 + digit });
+    }
+}
+
+// ---- アドレス（24 バイト ⇔ 39 文字の Base32）
+
+/// 先頭 21 バイトの checksum を末尾 3 バイトに入れる
+fn with_checksum(mut address: [u8; 24]) -> [u8; 24] {
+    let mut body = Bytes::new();
+    for i in 0..21 {
+        body.push(address[i]);
+    }
+    let digest = sha3_256(&body);
+    for i in 0..3 {
+        address[21 + i] = digest[i];
+    }
+    address
+}
+
+fn address_of(public_key: &[u8; 32], network: u8) -> [u8; 24] {
+    let mut input = Bytes::new();
+    input.push_array(public_key);
+    let digest = ripemd160(&sha3_256(&input));
+    let mut address = [0u8; 24];
+    address[0] = network;
+    for i in 0..20 {
+        address[1 + i] = digest[i];
+    }
+    with_checksum(address)
+}
+
+fn read_address() -> Option<[u8; 24]> {
+    let line = read_line()?;
+    if line.len != 39 {
+        return None;
+    }
+    let mut address = [0u8; 25]; // 39 文字 = 195 bit なので 3 bit 余る
+    for i in 0..195 {
+        let mut value = 32;
+        for j in 0..32 {
+            if BASE32[j] == line.data[i / 5] {
+                value = j;
+            }
+        }
+        if value == 32 {
+            return None;
+        }
+        address[i / 8] |= (((value >> (4 - i % 5)) & 1) << (7 - i % 8)) as u8;
+    }
+    let mut out = [0u8; 24];
+    for i in 0..24 {
+        out[i] = address[i];
+    }
+    // checksum と余りの 3 bit を確かめる
+    let expected = with_checksum(out);
+    for i in 0..24 {
+        if out[i] != expected[i] {
+            return None;
+        }
+    }
+    if address[24] == 0 { Some(out) } else { None }
+}
+
+fn write_address(address: &[u8; 24]) {
+    for i in 0..39 {
+        let mut value = 0;
+        for bit in (5 * i)..(5 * i + 5) {
+            let set = if bit < 192 { (address[bit / 8] >> (7 - bit % 8)) & 1 } else { 0 };
+            value = 2 * value + set as usize;
+        }
+        os::write_byte(BASE32[value]);
+    }
+}
+
+// ---- TransferTransaction
+
+struct Transfer {
+    seed: [u8; 32],
+    generation_hash: [u8; 32],
+    mosaic: [u8; 8], // big endian
+    recipient: [u8; 24],
+    amount: u64,
+    deadline: u64,
+    message: Bytes,
+}
+
+fn read_transfer() -> Option<Transfer> {
+    Some(Transfer {
+        seed: read_hex()?,
+        generation_hash: read_hex()?,
+        mosaic: read_hex()?,
+        recipient: read_address()?,
+        amount: read_number()?,
+        deadline: read_number()?,
+        message: read_line()?,
+    })
+}
+
+/// 署名を除く全体を並べる。整数はすべて little endian
+fn serialize(it: &Transfer, public_key: &[u8; 32], signature: &[u8; 64]) -> Bytes {
+    // 平文メッセージは先頭に 0 が付く
+    let message_size = if it.message.len == 0 { 0 } else { 1 + it.message.len };
+    let mosaic_count = if it.amount == 0 { 0 } else { 1 };
+    let size = 160 + 16 * mosaic_count + message_size;
+
+    let mut tx = Bytes::new();
+    tx.push_number(size as u64, 4);
+    tx.push_number(0, 4);
+    tx.push_array(signature);
+    tx.push_array(public_key);
+    tx.push_number(0, 4);
+    tx.push_number(1, 1); // version
+    tx.push(it.recipient[0]); // network
+    tx.push_number(0x4154, 2); // type
+    tx.push_number(100 * size as u64, 8); // 最大手数料
+    tx.push_number(it.deadline, 8);
+    tx.push_array(&it.recipient);
+    tx.push_number(message_size as u64, 2);
+    tx.push_number(mosaic_count as u64, 1);
+    tx.push_number(0, 5);
+    if mosaic_count == 1 {
+        for i in 0..8 {
+            tx.push(it.mosaic[7 - i]);
+        }
+        tx.push_number(it.amount, 8);
+    }
+    if message_size > 0 {
+        tx.push(0);
+        tx.push_from(&it.message, 0);
+    }
+    tx
+}
+
+fn main() -> u8 {
+    let Some(it) = read_transfer() else { return 1 };
+    let public_key = ed25519::public_key(&it.seed);
+
+    // 署名の対象は generationHash と offset 108（version）以降
+    let mut signed_part = Bytes::new();
+    signed_part.push_array(&it.generation_hash);
+    signed_part.push_from(&serialize(&it, &public_key, &[0; 64]), 108);
+    let signature = ed25519::sign(&it.seed, &signed_part);
+    let tx = serialize(&it, &public_key, &signature);
+
+    let mut hashed = Bytes::new();
+    hashed.push_array(&signature);
+    hashed.push_array(&public_key);
+    hashed.push_from(&signed_part, 0);
+    let hash = sha3_256(&hashed);
+
+    write_address(&address_of(&public_key, it.recipient[0]));
+    os::write_byte(10);
+    for i in 0..32 {
+        write_hex(hash[i]);
+    }
+    os::write_byte(10);
+    for i in 0..tx.len {
+        write_hex(tx.data[i]);
+    }
+    os::write_byte(10);
+    0
+}

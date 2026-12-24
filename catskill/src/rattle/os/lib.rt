@@ -1,0 +1,24 @@
+//! Linux の標準入出力。標準ライブラリ std の代わりに使う（システムコールを宣言できるのは、
+//! ライブラリ扱いのクレートだけなので、それにあたる os という名前にしてある）
+
+#![dialect(Rust)]
+
+#[system_call = "read"]
+unsafe fn system_read(file: u32, buffer: *mut u8, size: usize) -> isize;
+
+#[system_call = "write"]
+unsafe fn system_write(file: u32, bytes: *const u8, size: usize) -> isize;
+
+/// 標準入力から 1 バイト読む。終わりか失敗なら None
+pub fn read_byte() -> Option<u8> {
+    let mut byte = [0u8; 1];
+    let count = unsafe { system_read(0, &raw mut byte[0], 1) };
+    if count == 1 { Some(byte[0]) } else { None }
+}
+
+/// 標準出力に 1 バイト書く
+pub fn write_byte(value: u8) -> bool {
+    let byte = [value; 1];
+    let count = unsafe { system_write(1, &raw const byte[0], 1) };
+    count == 1
+}

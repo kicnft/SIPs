@@ -1,0 +1,10 @@
+name = "symbol-transfer"
+defaultTargets = ["symbol-transfer"]
+
+[[lean_lib]]
+name = "Symbol"
+roots = ["Crypto", "Symbol"]
+
+[[lean_exe]]
+name = "symbol-transfer"
+root = "Main"

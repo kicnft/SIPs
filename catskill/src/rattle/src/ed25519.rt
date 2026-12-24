@@ -1,0 +1,254 @@
+//! Ed25519 署名（RFC 8032）。TweetNaCl と同じ計算方法。
+//! 定数時間ではないので、他人と共有するサーバーでは使わないこと
+
+#![dialect(Rust)]
+
+use crate::bytes::Bytes;
+use crate::hash::sha512;
+
+/// 2^255 - 19 を法とする数。16 bit ずつ 16 個（途中では範囲を超えてよい）
+type Field = [i64; 16];
+
+const ZERO: Field = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const ONE: Field = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+/// 曲線定数 d の 2 倍
+const D2: Field = [
+    0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0,
+    0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406,
+];
+const BASE_X: Field = [
+    0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c,
+    0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169,
+];
+const BASE_Y: Field = [
+    0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
+    0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
+];
+/// 基点の位数（little endian）
+const ORDER: [i64; 32] = [
+    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+];
+
+fn add(a: &Field, b: &Field) -> Field {
+    let mut out = ZERO;
+    for i in 0..16 {
+        out[i] = a[i] + b[i];
+    }
+    out
+}
+
+fn subtract(a: &Field, b: &Field) -> Field {
+    let mut out = ZERO;
+    for i in 0..16 {
+        out[i] = a[i] - b[i];
+    }
+    out
+}
+
+/// 各桁を 16 bit に近づける。最上位からのあふれは 2^256 ≡ 38 として戻す
+fn carry(a: &mut Field) {
+    for i in 0..16 {
+        let over = a[i] >> 16;
+        a[i] -= over * 65536;
+        if i < 15 {
+            a[i + 1] += over;
+        } else {
+            a[0] += 38 * over;
+        }
+    }
+}
+
+fn multiply(a: &Field, b: &Field) -> Field {
+    let mut wide = [0i64; 32];
+    for i in 0..16 {
+        for j in 0..16 {
+            wide[i + j] += a[i] * b[j];
+        }
+    }
+    let mut out = ZERO;
+    for i in 0..16 {
+        out[i] = wide[i] + 38 * wide[i + 16];
+    }
+    carry(&mut out);
+    carry(&mut out);
+    out
+}
+
+/// a^(p-2)。指数は 2 と 4 のビットだけが 0
+fn invert(a: &Field) -> Field {
+    let mut out = *a;
+    for step in 0..254 {
+        let bit = 253 - step;
+        out = multiply(&out, &out);
+        if bit != 2 && bit != 4 {
+            out = multiply(&out, a);
+        }
+    }
+    out
+}
+
+/// 0 以上 p 未満に直して 32 バイトにする
+fn pack(a: &Field) -> [u8; 32] {
+    let mut t = *a;
+    carry(&mut t);
+    carry(&mut t);
+    carry(&mut t);
+    // p を 2 回まで引く
+    for _ in 0..2 {
+        let mut m = ZERO;
+        let mut borrow = 0;
+        for i in 0..16 {
+            let digit = if i == 0 { 0xffed } else if i == 15 { 0x7fff } else { 0xffff };
+            let difference = t[i] - digit - borrow;
+            borrow = (difference >> 16) & 1;
+            m[i] = difference & 0xffff;
+        }
+        if borrow == 0 {
+            t = m;
+        }
+    }
+    let mut out = [0u8; 32];
+    for i in 0..16 {
+        out[2 * i] = t[i] as u8;
+        out[2 * i + 1] = (t[i] >> 8) as u8;
+    }
+    out
+}
+
+/// 拡張座標。x = X/Z, y = Y/Z, xy = T/Z
+#[derive(Clone, Copy)]
+struct Point {
+    x: Field,
+    y: Field,
+    z: Field,
+    t: Field,
+}
+
+fn add_points(p: &Point, q: &Point) -> Point {
+    let a = multiply(&subtract(&p.y, &p.x), &subtract(&q.y, &q.x));
+    let b = multiply(&add(&p.x, &p.y), &add(&q.x, &q.y));
+    let c = multiply(&multiply(&p.t, &q.t), &D2);
+    let half = multiply(&p.z, &q.z);
+    let d = add(&half, &half);
+    let e = subtract(&b, &a);
+    let f = subtract(&d, &c);
+    let g = add(&d, &c);
+    let h = add(&b, &a);
+    Point { x: multiply(&e, &f), y: multiply(&h, &g), z: multiply(&g, &f), t: multiply(&e, &h) }
+}
+
+/// 基点の `scalar` 倍を 32 バイトにしたもの
+fn multiply_base(scalar: &[u8; 32]) -> [u8; 32] {
+    let base = Point { x: BASE_X, y: BASE_Y, z: ONE, t: multiply(&BASE_X, &BASE_Y) };
+    let mut p = Point { x: ZERO, y: ONE, z: ONE, t: ZERO };
+    for step in 0..256 {
+        let bit = 255 - step;
+        p = add_points(&p, &p);
+        if (scalar[bit / 8] >> (bit % 8)) & 1 == 1 {
+            p = add_points(&p, &base);
+        }
+    }
+    let inverse = invert(&p.z);
+    let x = pack(&multiply(&p.x, &inverse));
+    let mut out = pack(&multiply(&p.y, &inverse));
+    out[31] ^= (x[0] & 1) << 7;
+    out
+}
+
+/// 位数を法として 32 バイトにする
+fn reduce(x: &mut [i64; 64]) -> [u8; 32] {
+    for step in 0..32 {
+        let top = 63 - step;
+        let mut over = 0;
+        for j in 0..20 {
+            let at = top - 32 + j;
+            x[at] += over - 16 * x[top] * ORDER[j];
+            over = (x[at] + 128) >> 8;
+            x[at] -= over * 256;
+        }
+        x[top - 12] += over;
+        x[top] = 0;
+    }
+    let quotient = x[31] >> 4;
+    let mut over = 0;
+    for j in 0..32 {
+        x[j] += over - quotient * ORDER[j];
+        over = x[j] >> 8;
+        x[j] &= 255;
+    }
+    let mut out = [0u8; 32];
+    let mut next = 0;
+    for j in 0..32 {
+        let value = x[j] - over * ORDER[j] + next;
+        out[j] = value as u8;
+        next = value >> 8;
+    }
+    out
+}
+
+fn hash_to_scalar(message: &Bytes) -> [u8; 32] {
+    let digest = sha512(message);
+    let mut x = [0i64; 64];
+    for i in 0..64 {
+        x[i] = digest[i] as i64;
+    }
+    reduce(&mut x)
+}
+
+/// 秘密鍵を（秘密スカラー, 乱数の種）に広げる
+fn expand(seed: &[u8; 32]) -> ([u8; 32], [u8; 32]) {
+    let mut input = Bytes::new();
+    input.push_array(seed);
+    let digest = sha512(&input);
+    let mut scalar = [0u8; 32];
+    let mut prefix = [0u8; 32];
+    for i in 0..32 {
+        scalar[i] = digest[i];
+        prefix[i] = digest[32 + i];
+    }
+    scalar[0] &= 248;
+    scalar[31] = (scalar[31] & 127) | 64;
+    (scalar, prefix)
+}
+
+pub fn public_key(seed: &[u8; 32]) -> [u8; 32] {
+    let (scalar, _) = expand(seed);
+    multiply_base(&scalar)
+}
+
+/// 署名 R ‖ S
+pub fn sign(seed: &[u8; 32], message: &Bytes) -> [u8; 64] {
+    let (scalar, prefix) = expand(seed);
+
+    let mut input = Bytes::new();
+    input.push_array(&prefix);
+    input.push_from(message, 0);
+    let r = hash_to_scalar(&input);
+    let big_r = multiply_base(&r);
+
+    let mut input = Bytes::new();
+    input.push_array(&big_r);
+    input.push_array(&multiply_base(&scalar));
+    input.push_from(message, 0);
+    let k = hash_to_scalar(&input);
+
+    // S = r + k × 秘密スカラー
+    let mut x = [0i64; 64];
+    for i in 0..32 {
+        x[i] = r[i] as i64;
+    }
+    for i in 0..32 {
+        for j in 0..32 {
+            x[i + j] += (k[i] as i64) * (scalar[j] as i64);
+        }
+    }
+    let s = reduce(&mut x);
+
+    let mut out = [0u8; 64];
+    for i in 0..32 {
+        out[i] = big_r[i];
+        out[32 + i] = s[i];
+    }
+    out
+}

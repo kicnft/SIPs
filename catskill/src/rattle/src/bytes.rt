@@ -1,0 +1,41 @@
+//! 固定長の領域に入れるバイト列（ヒープは使わない）
+
+#![dialect(Rust)]
+
+pub const CAPACITY: usize = 1400;
+
+pub struct Bytes {
+    pub data: [u8; CAPACITY],
+    pub len: usize,
+}
+
+impl Bytes {
+    pub fn new() -> Bytes {
+        Bytes { data: [0; CAPACITY], len: 0 }
+    }
+
+    pub fn push(&mut self, byte: u8) {
+        self.data[self.len] = byte;
+        self.len += 1;
+    }
+
+    /// little endian の `size` バイト
+    pub fn push_number(&mut self, value: u64, size: usize) {
+        for i in 0..size {
+            self.push((value >> (8 * i)) as u8);
+        }
+    }
+
+    pub fn push_array<const N: usize>(&mut self, bytes: &[u8; N]) {
+        for i in 0..N {
+            self.push(bytes[i]);
+        }
+    }
+
+    /// `other` の `start` 以降を足す
+    pub fn push_from(&mut self, other: &Bytes, start: usize) {
+        for i in start..other.len {
+            self.push(other.data[i]);
+        }
+    }
+}
