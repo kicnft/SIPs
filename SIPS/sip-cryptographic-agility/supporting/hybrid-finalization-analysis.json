@@ -1,0 +1,2299 @@
+{
+ "title": "Hybrid Finalization for Symbol: analysis data (informative, not conformance)",
+ "seed": "71CC2D838BCE35B6C0ABF6BE11FFF0F8CDF164BDF820E17F5809BEB7B3194A4D",
+ "forwardSecurity": [
+  {
+   "name": "after signing epoch 4, the trees refuse epoch 3 (sub-keys wiped)",
+   "ed": "refused",
+   "pq": "refused"
+  },
+  {
+   "name": "the current epoch still signs",
+   "ed": "signed",
+   "pq": "signed"
+  },
+  {
+   "name": "a later epoch signs and wipes epoch 4",
+   "ed": "signed",
+   "pq": "signed"
+  },
+  {
+   "name": "epoch 4 after that",
+   "ed": "refused",
+   "pq": "refused"
+  },
+  {
+   "name": "a key file restored from a backup made before epoch 4 signs epoch 3 again (hazard)",
+   "ed": "signed",
+   "pq": "signed"
+  }
+ ],
+ "rounding": [
+  {
+   "W": 1,
+   "Q": 0,
+   "exactShare": 0
+  },
+  {
+   "W": 2,
+   "Q": 1,
+   "exactShare": 0.5
+  },
+  {
+   "W": 3,
+   "Q": 2,
+   "exactShare": 0.6666666666666666
+  },
+  {
+   "W": 99,
+   "Q": 66,
+   "exactShare": 0.6666666666666666
+  },
+  {
+   "W": 100,
+   "Q": 67,
+   "exactShare": 0.67
+  },
+  {
+   "W": 101,
+   "Q": 67,
+   "exactShare": 0.6633663366336634
+  },
+  {
+   "W": 149,
+   "Q": 99,
+   "exactShare": 0.6644295302013423
+  },
+  {
+   "W": 150,
+   "Q": 100,
+   "exactShare": 0.6666666666666666
+  },
+  {
+   "W": 1000,
+   "Q": 670,
+   "exactShare": 0.67
+  },
+  {
+   "W": 3000000,
+   "Q": 2010000,
+   "exactShare": 0.67
+  },
+  {
+   "W": 7842928625000000,
+   "Q": 5254762178750000,
+   "exactShare": 0.67
+  }
+ ],
+ "quorumModel": [
+  {
+   "id": "Q01",
+   "name": "no attack",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q02",
+   "name": "Ed25519 broken (scheme A, 2-of-2)",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 10,
+    "B_equivocate": 10,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q03",
+   "name": "Ed25519 broken + V1 and V2 ML-DSA keys leaked",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {
+     "V1": [
+      "mlwe-msis"
+     ],
+     "V2": [
+      "mlwe-msis"
+     ]
+    },
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 80,
+    "B_equivocate": 80,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": true,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q04",
+   "name": "malicious V1 (40): equivocation weight vs 2Q - W",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [
+     "V1"
+    ],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 40,
+    "B_equivocate": 40,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 60,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q05",
+   "name": "ML-DSA unusable (scheme A): migrated voters cannot vote",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": [
+     "mlwe-msis"
+    ]
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 90,
+    "honestAvailable": 10,
+    "B_lost": 90,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q06",
+   "name": "ML-DSA unusable (Ed25519 AND (ML-DSA OR SLH-DSA)): voters still vote",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "C1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": [
+     "mlwe-msis"
+    ]
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q07",
+   "name": "Ed25519 broken (Ed25519 AND (ML-DSA OR SLH-DSA))",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "C1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 10,
+    "B_equivocate": 10,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q08",
+   "name": "Ed25519 broken + C1's SLH-DSA key leaked (scheme C)",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "C1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {
+     "C1": [
+      "sha2-256"
+     ]
+    },
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 50,
+    "B_equivocate": 50,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q09",
+   "name": "V1 withheld by the attacker (network) and V4 offline",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [
+     "V4"
+    ],
+    "withheld": [
+     "V1"
+    ],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 40,
+    "B_offline": 10,
+    "B_unusable": 0,
+    "honestAvailable": 50,
+    "B_lost": 50,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q10",
+   "name": "Ed25519 broken: forging does not reduce honest availability",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 10,
+    "B_equivocate": 10,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q19",
+   "name": "Ed25519 unusable (Ed25519 AND (ML-DSA OR SLH-DSA)): its tree signature is the base of every message, so every voter stalls until Ed25519 is retired for voting",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "C1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "C4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": [
+     "ecdlp-25519"
+    ]
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 100,
+    "honestAvailable": 0,
+    "B_lost": 100,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q24",
+   "name": "V4 is malicious and unmigrated, Ed25519 broken: its weight is counted once in B_forge (10), not twice",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {},
+    "malicious": [
+     "V4"
+    ],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 10,
+    "B_equivocate": 10,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 90,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q20",
+   "name": "... after Ed25519 is retired for voting (fork height): C1-C3 vote with ML-DSA + SLH-DSA (k stays 2); C4 had only Ed25519",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "C1",
+     "weight": 40,
+     "components": [
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": []
+    },
+    {
+     "name": "C2",
+     "weight": 30,
+     "components": [
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": []
+    },
+    {
+     "name": "C3",
+     "weight": 20,
+     "components": [
+      "mlwe-msis",
+      "sha2-256"
+     ],
+     "k": 2,
+     "mandatory": []
+    },
+    {
+     "name": "C4",
+     "weight": 10,
+     "components": [],
+     "k": 1,
+     "mandatory": []
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": [
+     "ecdlp-25519"
+    ]
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 10,
+    "honestAvailable": 90,
+    "B_lost": 10,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q11",
+   "name": "scheme B (and, total denominators), 90 % migrated, no attack",
+   "scheme": "B",
+   "options": {
+    "families": [
+     "ecdlp-25519",
+     "mlwe-msis"
+    ],
+    "rule": "and",
+    "denominator": "total"
+   },
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "perFamily": {
+     "ecdlp-25519": {
+      "W": 100,
+      "Q": 67,
+      "forge": 0,
+      "honestAvailable": 100,
+      "minOverlap": 34,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": false
+     },
+     "mlwe-msis": {
+      "W": 100,
+      "Q": 67,
+      "forge": 0,
+      "honestAvailable": 90,
+      "minOverlap": 34,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": false
+     }
+    },
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q12",
+   "name": "scheme B (and, total denominators), 60 % migrated, no attack: the ML-DSA threshold of the total weight is unreachable",
+   "scheme": "B",
+   "options": {
+    "families": [
+     "ecdlp-25519",
+     "mlwe-msis"
+    ],
+    "rule": "and",
+    "denominator": "total"
+   },
+   "voters": [
+    {
+     "name": "P1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "P2",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "P3",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "P4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "perFamily": {
+     "ecdlp-25519": {
+      "W": 100,
+      "Q": 67,
+      "forge": 0,
+      "honestAvailable": 100,
+      "minOverlap": 34,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": false
+     },
+     "mlwe-msis": {
+      "W": 100,
+      "Q": 67,
+      "forge": 0,
+      "honestAvailable": 60,
+      "minOverlap": 34,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": true
+     }
+    },
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q13",
+   "name": "scheme A: Ed25519 broken, ML-DSA keys of D1 and D2 leaked (59): the unmigrated D4 (10) is forged too, 69 >= 67",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "D1",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D2",
+     "weight": 29,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D3",
+     "weight": 31,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {
+     "D1": [
+      "mlwe-msis"
+     ],
+     "D2": [
+      "mlwe-msis"
+     ]
+    },
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 69,
+    "B_equivocate": 69,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 100,
+    "B_lost": 0,
+    "attackerQuorum": true,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q14",
+   "name": "scheme B (and, registered denominators), same attack: ML-DSA family needs 60 of its 90, has 59",
+   "scheme": "B",
+   "options": {
+    "families": [
+     "ecdlp-25519",
+     "mlwe-msis"
+    ],
+    "rule": "and",
+    "denominator": "registered"
+   },
+   "voters": [
+    {
+     "name": "D1",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D2",
+     "weight": 29,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D3",
+     "weight": 31,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {
+     "D1": [
+      "mlwe-msis"
+     ],
+     "D2": [
+      "mlwe-msis"
+     ]
+    },
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "perFamily": {
+     "ecdlp-25519": {
+      "W": 100,
+      "Q": 67,
+      "forge": 100,
+      "honestAvailable": 100,
+      "minOverlap": 34,
+      "attackerQuorum": true,
+      "quorumNotGuaranteed": false
+     },
+     "mlwe-msis": {
+      "W": 90,
+      "Q": 60,
+      "forge": 59,
+      "honestAvailable": 90,
+      "minOverlap": 30,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": false
+     }
+    },
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q15",
+   "name": "scheme A with unmigrated voters excluded (stage 5), same attack: 59 < 60",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "D1",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D2",
+     "weight": 29,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "D3",
+     "weight": 31,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {
+     "D1": [
+      "mlwe-msis"
+     ],
+     "D2": [
+      "mlwe-msis"
+     ]
+    },
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 90,
+    "Q": 60,
+    "minOverlap": 30,
+    "B_forge": 59,
+    "B_equivocate": 59,
+    "B_withhold": 0,
+    "B_offline": 0,
+    "B_unusable": 0,
+    "honestAvailable": 90,
+    "B_lost": 0,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q16",
+   "name": "scheme B (or): Ed25519 broken: one family suffices, the forged family finalizes",
+   "scheme": "B",
+   "options": {
+    "families": [
+     "ecdlp-25519",
+     "mlwe-msis"
+    ],
+    "rule": "or",
+    "denominator": "registered"
+   },
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "perFamily": {
+     "ecdlp-25519": {
+      "W": 100,
+      "Q": 67,
+      "forge": 100,
+      "honestAvailable": 100,
+      "minOverlap": 34,
+      "attackerQuorum": true,
+      "quorumNotGuaranteed": false
+     },
+     "mlwe-msis": {
+      "W": 90,
+      "Q": 60,
+      "forge": 0,
+      "honestAvailable": 90,
+      "minOverlap": 30,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": false
+     }
+    },
+    "attackerQuorum": true,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": false
+   }
+  },
+  {
+   "id": "Q17",
+   "name": "scheme B (and, registered): only E3 (20) registered ML-DSA, E3 malicious, Ed25519 broken: one voter is the whole ML-DSA quorum",
+   "scheme": "B",
+   "options": {
+    "families": [
+     "ecdlp-25519",
+     "mlwe-msis"
+    ],
+    "rule": "and",
+    "denominator": "registered"
+   },
+   "voters": [
+    {
+     "name": "E1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "E2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "E3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "E4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [
+     "ecdlp-25519"
+    ],
+    "leaked": {},
+    "malicious": [
+     "E3"
+    ],
+    "offline": [],
+    "withheld": [],
+    "unusable": []
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "perFamily": {
+     "ecdlp-25519": {
+      "W": 100,
+      "Q": 67,
+      "forge": 100,
+      "honestAvailable": 80,
+      "minOverlap": 34,
+      "attackerQuorum": true,
+      "quorumNotGuaranteed": false
+     },
+     "mlwe-msis": {
+      "W": 20,
+      "Q": 13,
+      "forge": 20,
+      "honestAvailable": 0,
+      "minOverlap": 6,
+      "attackerQuorum": true,
+      "quorumNotGuaranteed": true
+     }
+    },
+    "attackerQuorum": true,
+    "conflictingQuorumsPossible": true,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q18",
+   "name": "scheme B (and, registered): ML-DSA unusable: its threshold cannot be met, finalization stalls",
+   "scheme": "B",
+   "options": {
+    "families": [
+     "ecdlp-25519",
+     "mlwe-msis"
+    ],
+    "rule": "and",
+    "denominator": "registered"
+   },
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [],
+    "withheld": [],
+    "unusable": [
+     "mlwe-msis"
+    ]
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "perFamily": {
+     "ecdlp-25519": {
+      "W": 100,
+      "Q": 67,
+      "forge": 0,
+      "honestAvailable": 100,
+      "minOverlap": 34,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": false
+     },
+     "mlwe-msis": {
+      "W": 90,
+      "Q": 60,
+      "forge": 0,
+      "honestAvailable": 0,
+      "minOverlap": 30,
+      "attackerQuorum": false,
+      "quorumNotGuaranteed": true
+     }
+    },
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q21",
+   "name": "stage 5 with 30 of 100 migrated: W 100 -> 30, Q 67 -> 20 (20 % of the existing weight finalizes)",
+   "scheme": "stage5",
+   "voters": [
+    {
+     "name": "A",
+     "weight": 30,
+     "migrated": true,
+     "malicious": false
+    },
+    {
+     "name": "B",
+     "weight": 40,
+     "migrated": false,
+     "malicious": false
+    },
+    {
+     "name": "C",
+     "weight": 20,
+     "migrated": false,
+     "malicious": false
+    },
+    {
+     "name": "D",
+     "weight": 10,
+     "migrated": false,
+     "malicious": false
+    }
+   ],
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W0": 100,
+    "Q0": 67,
+    "W5": 30,
+    "Q5": 20,
+    "Q5_permille_of_W0": 200,
+    "malicious0": 0,
+    "malicious5": 0,
+    "maliciousQuorum0": false,
+    "maliciousQuorum5": false,
+    "minOverlap0": 34,
+    "minOverlap5": 10,
+    "conflicting0": false,
+    "conflicting5": false,
+    "honestAvailable5": 30,
+    "quorumNotGuaranteed0": false,
+    "quorumNotGuaranteed5": false,
+    "migratedReachesQ0": false
+   }
+  },
+  {
+   "id": "Q22",
+   "name": "stage 5 with 70 of 100 migrated: Q 67 -> 46; the migrated weight alone reaches the existing Q",
+   "scheme": "stage5",
+   "voters": [
+    {
+     "name": "A",
+     "weight": 30,
+     "migrated": true,
+     "malicious": false
+    },
+    {
+     "name": "B",
+     "weight": 40,
+     "migrated": true,
+     "malicious": false
+    },
+    {
+     "name": "C",
+     "weight": 20,
+     "migrated": false,
+     "malicious": false
+    },
+    {
+     "name": "D",
+     "weight": 10,
+     "migrated": false,
+     "malicious": false
+    }
+   ],
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W0": 100,
+    "Q0": 67,
+    "W5": 70,
+    "Q5": 46,
+    "Q5_permille_of_W0": 460,
+    "malicious0": 0,
+    "malicious5": 0,
+    "maliciousQuorum0": false,
+    "maliciousQuorum5": false,
+    "minOverlap0": 34,
+    "minOverlap5": 22,
+    "conflicting0": false,
+    "conflicting5": false,
+    "honestAvailable5": 70,
+    "quorumNotGuaranteed0": false,
+    "quorumNotGuaranteed5": false,
+    "migratedReachesQ0": true
+   }
+  },
+  {
+   "id": "Q23",
+   "name": "stage 5 with 30 migrated of which 20 malicious: below every bound before (20 < 34), an attacker quorum after (20 >= 20)",
+   "scheme": "stage5",
+   "voters": [
+    {
+     "name": "A",
+     "weight": 10,
+     "migrated": true,
+     "malicious": false
+    },
+    {
+     "name": "M",
+     "weight": 20,
+     "migrated": true,
+     "malicious": true
+    },
+    {
+     "name": "B",
+     "weight": 40,
+     "migrated": false,
+     "malicious": false
+    },
+    {
+     "name": "C",
+     "weight": 30,
+     "migrated": false,
+     "malicious": false
+    }
+   ],
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W0": 100,
+    "Q0": 67,
+    "W5": 30,
+    "Q5": 20,
+    "Q5_permille_of_W0": 200,
+    "malicious0": 20,
+    "malicious5": 20,
+    "maliciousQuorum0": false,
+    "maliciousQuorum5": true,
+    "minOverlap0": 34,
+    "minOverlap5": 10,
+    "conflicting0": false,
+    "conflicting5": true,
+    "honestAvailable5": 10,
+    "quorumNotGuaranteed0": false,
+    "quorumNotGuaranteed5": true,
+    "migratedReachesQ0": false
+   }
+  },
+  {
+   "id": "Q25",
+   "name": "protected weight with Ed25519 broken: on chain 100 (registration only; P5's malice is not visible), effective 40 (P2 leaked, P3 management by Ed25519, P4 shared host, P5 malicious); W - P_eff = 60 is an upper estimate",
+   "scheme": "protection",
+   "voters": [
+    {
+     "name": "P1",
+     "weight": 40,
+     "migrated": true,
+     "management": [
+      "mlwe-msis"
+     ]
+    },
+    {
+     "name": "P2",
+     "weight": 20,
+     "migrated": true,
+     "management": [
+      "mlwe-msis"
+     ],
+     "leaked": [
+      "mlwe-msis"
+     ]
+    },
+    {
+     "name": "P3",
+     "weight": 20,
+     "migrated": true,
+     "management": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "P4",
+     "weight": 10,
+     "migrated": true,
+     "management": [
+      "mlwe-msis"
+     ],
+     "sharedHost": true
+    },
+    {
+     "name": "P5",
+     "weight": 10,
+     "migrated": true,
+     "management": [
+      "mlwe-msis"
+     ],
+     "malicious": true
+    }
+   ],
+   "broken": "ecdlp-25519",
+   "result": {
+    "W": 100,
+    "onChain": 100,
+    "effective": 40,
+    "upperEstimate": 60,
+    "effectiveVoters": [
+     "P1"
+    ]
+   }
+  },
+  {
+   "id": "Q26",
+   "name": "V1 offline and ML-DSA unusable (scheme A): B_offline 40 + B_unusable 90 would exceed W; the union B_lost is 90, H = 10",
+   "scheme": "A/C",
+   "voters": [
+    {
+     "name": "V1",
+     "weight": 40,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V2",
+     "weight": 30,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V3",
+     "weight": 20,
+     "components": [
+      "ecdlp-25519",
+      "mlwe-msis"
+     ],
+     "k": 2,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    },
+    {
+     "name": "V4",
+     "weight": 10,
+     "components": [
+      "ecdlp-25519"
+     ],
+     "k": 1,
+     "mandatory": [
+      "ecdlp-25519"
+     ]
+    }
+   ],
+   "adversary": {
+    "broken": [],
+    "leaked": {},
+    "malicious": [],
+    "offline": [
+     "V1"
+    ],
+    "withheld": [],
+    "unusable": [
+     "mlwe-msis"
+    ]
+   },
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W": 100,
+    "Q": 67,
+    "minOverlap": 34,
+    "B_forge": 0,
+    "B_equivocate": 0,
+    "B_withhold": 0,
+    "B_offline": 40,
+    "B_unusable": 90,
+    "honestAvailable": 10,
+    "B_lost": 90,
+    "attackerQuorum": false,
+    "conflictingQuorumsPossible": false,
+    "quorumNotGuaranteed": true
+   }
+  },
+  {
+   "id": "Q27",
+   "name": "additional keys of 40 of 100 expire (not renewed): W 100 -> 60, Q 67 -> 40; a malicious 25 is below 2Q - W before (34) and reaches it after (20)",
+   "scheme": "exclusion",
+   "voters": [
+    {
+     "name": "M",
+     "weight": 25,
+     "migrated": true,
+     "malicious": true
+    },
+    {
+     "name": "H",
+     "weight": 35,
+     "migrated": true,
+     "malicious": false
+    },
+    {
+     "name": "X",
+     "weight": 40,
+     "migrated": false,
+     "malicious": false
+    }
+   ],
+   "threshold": 6700,
+   "size": 10000,
+   "result": {
+    "W0": 100,
+    "Q0": 67,
+    "W5": 60,
+    "Q5": 40,
+    "Q5_permille_of_W0": 400,
+    "malicious0": 25,
+    "malicious5": 25,
+    "maliciousQuorum0": false,
+    "maliciousQuorum5": false,
+    "minOverlap0": 34,
+    "minOverlap5": 20,
+    "conflicting0": false,
+    "conflicting5": true,
+    "honestAvailable5": 35,
+    "quorumNotGuaranteed0": false,
+    "quorumNotGuaranteed5": true,
+    "migratedReachesQ0": false
+   }
+  }
+ ],
+ "sizes": {
+  "ML-DSA-44": {
+   "componentInMessage": 6160,
+   "proofEntryExtra": 6160,
+   "treeFilePerEpoch": 3764
+  },
+  "ML-DSA-65": {
+   "componentInMessage": 8578,
+   "proofEntryExtra": 8578,
+   "treeFilePerEpoch": 5293
+  },
+  "ML-DSA-87": {
+   "componentInMessage": 11854,
+   "proofEntryExtra": 11854,
+   "treeFilePerEpoch": 7251
+  },
+  "SLH-DSA-SHA2-128f": {
+   "componentInMessage": 34216,
+   "proofEntryExtra": 34216,
+   "treeFilePerEpoch": 17152
+  },
+  "SLH-DSA-SHA2-128s": {
+   "componentInMessage": 15752,
+   "proofEntryExtra": 15752,
+   "treeFilePerEpoch": 7920
+  }
+ }
+}

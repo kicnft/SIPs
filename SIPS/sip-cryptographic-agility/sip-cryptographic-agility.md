@@ -2,7 +2,7 @@
 
 **Proposal overview · Draft** (Created 6 December 2026, updated 31 December 2026)
 
-This document introduces a proposal for using and replacing signature algorithms in Symbol. Four draft specifications describe the consensus rules. Drafts A and B are public. Drafts C and D are unpublished.
+This document introduces a proposal for using and replacing signature algorithms in Symbol. Four public draft specifications (A–D) describe the consensus rules.
 
 ## Abstract
 
@@ -22,8 +22,8 @@ The ledger also needs trustworthy block signatures and finalization votes. Accou
 |---|---|---|
 | A | [Cryptographic Key Lifecycle](sip-cryptographic-key-lifecycle.md) | A shared algorithm registry, key use records, per-purpose algorithm states and rules for assessing recovery. |
 | B | [Heterogeneous Multisig](sip-hybrid-pq-multisig.md) | New cosignatory key types and Aggregate Transaction v4. The account continues to set its approval and removal thresholds. |
-| C | Hybrid Block Authorization | A main account can register one additional block key. When its policy applies, blocks in its name require Ed25519 and ML-DSA-65 signatures. |
-| D | Hybrid Finalization | A voter can register an additional ML-DSA-65 key paired with its Ed25519 voting key. A protected voter must use both signatures. |
+| C | [Hybrid Block Authorization](sip-hybrid-block-authorization.md) | A main account can register one additional block key. When its policy applies, blocks in its name require Ed25519 and ML-DSA-65 signatures. |
+| D | [Hybrid Finalization](sip-hybrid-finalization.md) | A voter can register an additional ML-DSA-65 key paired with its Ed25519 voting key. A protected voter must use both signatures. |
 
 An account, harvester or voter chooses whether to enroll. When enrollment takes effect, nodes enforce the applicable signature requirement. A block key registration applies from the next block. Voting uses the registrations in effect when the voter set is determined for the epoch. The additional-signature requirement continues for an enrolled voter. Expiry, unlinking or a mismatch of the paired keys removes the voter's weight from the total. If the pair remains registered and in range but the additional algorithm is retired, the weight stays in the total and the voter cannot vote.
 
